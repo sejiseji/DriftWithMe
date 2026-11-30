@@ -250,8 +250,8 @@ def test_deflection_and_capture_are_not_reported_as_defeat():
         assert not app.office.current_session.field_progress.interrupted
 
 
-def test_different_results_change_lamel_reply_and_other_cases_still_advance():
-    replies = []
+def test_lamel_uses_authored_return_with_real_reports_and_preserves_interruption():
+    reports = {}
     for code in ("OBSERVED", "DEALT_WITH", "INTERRUPTED"):
         app = make_visit()
         progress = app.office.current_session.field_progress
@@ -261,14 +261,21 @@ def test_different_results_change_lamel_reply_and_other_cases_still_advance():
             progress.dealt_target_ids.add(ANOMALY_ID)
         assert app.complete_office_field_task()
         finish_travel(app)
-        replies.append(
-            tuple(
-                line.text
-                for line in app.office.current_session.dialogue
-                if line.speaker == "ラメル"
-            )[-1]
-        )
-    assert len(set(replies)) == 3
+        session = app.office.current_session
+        assert session.field_result.result_code == code
+        drain(app.office)
+        reports[code] = session.field_result.report_lines
+        tail = [line.text for line in session.dialogue[-(len(reports[code]) + 4) :]]
+        assert tuple(tail[2:-2]) == reports[code]
+        if code == "INTERRUPTED":
+            assert tail[0] == "危険があったので、途中で戻りました。"
+        else:
+            assert tail[:2] == ["現地を見てきました。結果をお伝えしますね。", "お願いします。"]
+            assert tail[-2:] == [
+                "また様子が変わったら、お知らせください。",
+                "分かりました。ありがとうございます。",
+            ]
+    assert len(set(reports.values())) == 3
     office = OfficePrototype.load()
     for index in (0, 1, 3):
         office.current_index = index

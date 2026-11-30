@@ -591,7 +591,8 @@ def test_off001_field_bridge_preserves_ids_memo_and_result() -> None:
     assert task.task_id == "FIELD-PROT-003"
     assert task.case_id == "OFF-PROT-003"
     assert task.location_id == "north_shallow"
-    assert "場所: 北側浅瀬付近" in task.memo_lines
+    assert "方向: 北側の林付近" in task.memo_lines
+    assert "発生源: 未確認" in task.memo_lines
 
     result = FieldResult(
         task_id=task.task_id,
@@ -604,6 +605,74 @@ def test_off001_field_bridge_preserves_ids_memo_and_result() -> None:
     assert session.field_result is result
     assert session.state == CaseState.FIELD_RETURNED
     drain_office_dialogue(office)
+
+
+def test_lamel_place_only_keeps_source_unknown_and_uses_the_real_report() -> None:
+    office = OfficePrototype.load()
+    office.current_index = 2
+    office.begin_current_case()
+    session = office.current_session
+    assert session is not None
+    drain_office_dialogue(office)
+    assert any("昼にも聞こえたことはあります" in line.text for line in session.dialogue)
+    assert not office.classify(Classification.FIELD_CHECK)
+    assert session.feedback == "まず、音が聞こえる場所を確認しましょう。"
+    ask_and_complete(office, "place")
+    assert office.classify(Classification.FIELD_CHECK)
+    drain_office_dialogue(office)
+    task = office.prepare_field_task()
+    assert task is not None
+    assert task.location_id == "north_shallow"
+    assert task.memo_lines == ("方向: 北側の林付近", "発生源: 未確認")
+    report = "現地で取得した観察結果"
+    assert office.complete_field_task(
+        FieldResult(task.task_id, task.case_id, "TEST", (), (report,))
+    )
+    drain_office_dialogue(office)
+    assert [line.text for line in session.dialogue[-5:]] == [
+        "現地を見てきました。結果をお伝えしますね。",
+        "お願いします。",
+        report,
+        "また様子が変わったら、お知らせください。",
+        "分かりました。ありがとうございます。",
+    ]
+
+
+def test_lamel_damage_first_does_not_claim_the_forest_is_undamaged() -> None:
+    office = OfficePrototype.load()
+    office.current_index = 2
+    office.begin_current_case()
+    drain_office_dialogue(office)
+    ask_and_complete(office, "damage")
+    session = office.current_session
+    assert session is not None
+    assert [fact.line for fact in session.memo_facts] == [
+        "被害: 作業小屋付近では見当たらず。森の巨木周辺は未確認"
+    ]
+    assert not office.classify(Classification.FIELD_CHECK)
+    ask_and_complete(office, "place")
+    assert office.classify(Classification.FIELD_CHECK)
+
+
+def test_traveling_hero_keeps_the_referral_gate_and_revised_directions() -> None:
+    office = OfficePrototype.load()
+    office.current_index = 3
+    office.begin_current_case()
+    session = office.current_session
+    assert session is not None
+    drain_office_dialogue(office)
+    assert office.supervisor_advice() == "何の用で来たのか、本人に聞いてみよう。"
+    assert any(line.text.startswith("（やべーのが来たな……）") for line in session.dialogue)
+    assert not office.classify(Classification.REFER_OTHER)
+    assert session.feedback == "まず、来訪目的を確認してください。"
+    ask_and_complete(office, "purpose")
+    assert office.supervisor_advice() == "あまり刺激せず、適切な窓口へ誘導しよう。"
+    assert office.classify(Classification.REFER_OTHER)
+    drain_office_dialogue(office)
+    route = next(line.text for line in session.dialogue if "東京都" in line.text)
+    assert all(place in route for place in ("津山駅", "終点岡山", "インフォメーションセンター"))
+    assert session.state == CaseState.REFERRED
+    assert office.prepare_field_task() is None
 
 
 def test_off001_hearing_is_isolated_from_world_state() -> None:

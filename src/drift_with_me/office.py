@@ -598,7 +598,13 @@ class OfficePrototype:
         session.feedback = "結果を記録しました。"
         self.active_field_task = None
         script = self.current_counter_script
-        if result.result_code in RETURN_TURNS:
+        use_authored_return = (
+            case.case_id == "OFF-PROT-003"
+            and result.result_code in {"OBSERVED", "DEALT_WITH"}
+            and script is not None
+            and script.field_return is not None
+        )
+        if result.result_code in RETURN_TURNS and not use_authored_return:
             opening, closing = RETURN_TURNS[result.result_code]
             steps = [
                 DialogueStep(
