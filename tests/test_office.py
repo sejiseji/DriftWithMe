@@ -502,14 +502,13 @@ def test_off001_hearing_updates_dialogue_and_memo_once() -> None:
     assert session.state == CaseState.READY_TO_CLASSIFY
     assert session.asked_question_ids == {"identity"}
     assert [fact.line for fact in session.memo_facts] == ["本人確認: 済"]
-    assert [line.speaker for line in session.dialogue[-6:]] == [
-        "Jack",
-        "ミナ",
-        "Jack",
-        "ミナ",
-        "Jack",
-        "ミナ",
+    assert [(line.speaker, line.text) for line in session.dialogue[7:]] == [
+        ("Jack", "写真付きの身分証を拝見できますか？"),
+        ("ミナ", "ええと、免許証で大丈夫ですか？"),
+        ("Jack", "はい、問題ありません。こちらお返ししますね。"),
+        ("ミナ", "ありがとうございます。"),
     ]
+    assert session.dialogue[6].text == "ご本人の分を一通ですね。承知しました。"
     assert {"mina_identity_check", "mina_identity_return"} <= (session.completed_dialogue_turn_ids)
 
 
