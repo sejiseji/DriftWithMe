@@ -39,7 +39,8 @@ def test_authored_yumesaki_expression_selection_stays_original_and_complete():
     for original in YUMESAKI_PORTRAITS.values():
         assert original in COUNTER_REFINED_PORTRAITS
     assert (
-        yumesaki_office_portrait("げ、原因も、今は特定できていなくて……") == "yumesaki_bust_worried"
+        yumesaki_office_portrait("ええ。色も形も気になりますが、原因はまだ特定できていません。")
+        == "yumesaki_bust_worried"
     )
     assert "fuji_map_knees" not in COUNTER_REFINED_PORTRAITS
     assert "miyano_map_knees" not in COUNTER_REFINED_PORTRAITS

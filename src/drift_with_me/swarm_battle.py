@@ -5,12 +5,12 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-CAPTURE_SHORT = "ジャック「足止めする水が足りない！補給してこよう！」"
-NORMAL_SHORT = "ジャック「水が無くてとどめを刺せない！補給しよう！」"
-ENERGY_SHORT = "ヒューズ「だめ！電力が足りない！充電が必要！」"
-MIXED_SHORT = "ヒューズ「混ざってるからタイミングが・・・！水補給して同時に攻撃しよう！」"
-RETREAT = "フジ「クソッ・・・いったん引くぞ！」"
-ASSIST = "フジ「ここは俺が抑える！もう一度合わせろ！」"
+CAPTURE_SHORT = "ジャック「足止めに使う水が足りない！ 先に補給しよう！」"
+NORMAL_SHORT = "ジャック「とどめを打つ水が足りない！ いったん補給しよう！」"
+ENERGY_SHORT = "ヒューズ「待って、電力が足りないわ！ 先に充電！」"
+MIXED_SHORT = "ヒューズ「二種類いるわ、攻撃を合わせましょう！ まず水を補給して！」"
+RETREAT = "フジ「くっ……いったん引くぞ！」"
+ASSIST = "フジ「ここは俺が抑える！ もう一度、合わせろ！」"
 # Left/right outward arcs of one ellipse, centered on Jack. Middle enemies
 # are furthest OUT from Jack; the old inward-pointing formation is removed.
 CENTER = (320.0, 174.0)

@@ -68,7 +68,7 @@ def test_receipt_reading_contact_handover_and_consultation_resume(profile):
     assert app.office.classify(app.office.current_case.expected_classification)
     finish(app.office)
     assert app.office.current_session.state == CaseState.CLOSED_COUNTER
-    assert "お預かりしていた納税証明書" in "".join(
+    assert "こちらが納税証明書" in "".join(
         line.text for line in app.office.current_session.dialogue
     )
 

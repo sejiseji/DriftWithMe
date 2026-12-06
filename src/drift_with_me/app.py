@@ -444,8 +444,8 @@ FUSE_OFFICE_PORTRAIT_IDS = {
 }
 # Presentation metadata stays separate from dialogue/save data.
 FUSE_OFFICE_EXPRESSIONS = {
-    "すっかり傘探し係だったわね": "thinking",
-    "ふふ。タコのお仕事、好評で何より": "smile",
+    "傘探し係、ご指名だったわね。": "thinking",
+    "ふふ。タコのお仕事、好評で何より。": "smile",
 }
 OFFICE_VISITOR_PORTRAIT_IDS = (
     frozenset(OFFICE_PORTRAIT_SMILE_IDS)

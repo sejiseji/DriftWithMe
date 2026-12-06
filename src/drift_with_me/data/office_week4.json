@@ -16,8 +16,8 @@
         {
           "id": "talk",
           "label": "話を続ける",
-          "jack": "ウラさん、清掃のミズノさんがお見えです。作業予定を確認したいとのことです",
-          "reply": "ああ、はい。こちらでお話ししますね。総務課までお願いできますか",
+          "jack": "ウラさん、清掃のミズノさんがお見えです。エアコンの作業予定を確認したいそうです。",
+          "reply": "はい、総務課で伺います。こちらまでご案内していただけますか？",
           "jack_speaker": "ジャック",
           "reply_speaker": "ウラ",
           "memo": []
@@ -41,8 +41,8 @@
         {
           "id": "talk",
           "label": "話を続ける",
-          "jack": "では、今日は傘を探す係ですよ。どんな傘か教えてもらえますか？",
-          "reply": "うすい青！ お魚とか、海の生きものがいっぱいなの",
+          "jack": "では、今日は傘を探す係ですね。どんな傘か、教えてもらえますか？",
+          "reply": "うすい青！ お魚も、海の生きものも、いーっぱいなの。",
           "jack_speaker": "ジャック",
           "reply_speaker": "ルビィ",
           "memo": []
@@ -66,8 +66,8 @@
         {
           "id": "talk",
           "label": "話を続ける",
-          "jack": "現地の配置と作業の順序ですね。お持ちいただいたことを、サガンに伝えます",
-          "reply": "サガン、ハヤセ造園のフジさんがいらしてる。作業計画を持ってきてくださったよ",
+          "jack": "現地の配置と作業の順序ですね。お見えになったことを、サガンに伝えてきます。",
+          "reply": "サガン、ハヤセ造園のフジさんがいらしたよ。作業計画をお持ちだって。",
           "jack_speaker": "ジャック",
           "reply_speaker": "ジャック",
           "memo": [],
@@ -91,25 +91,25 @@
         "opening": [
           {
             "turn_id": "cleaner_open_0",
-            "jack": "おはようございます。清掃のミズノです。エアコンの作業予定を確認したくて",
+            "jack": "おはようございます。清掃のミズノです。エアコンの作業予定を、先に確認しておきたくて。",
             "reply": "",
             "jack_speaker": "ミズノ"
           },
           {
             "turn_id": "cleaner_open_1",
-            "jack": "おはようございます。恐れ入ります。会社のお名前を伺ってもよろしいですか",
+            "jack": "おはようございます。会社のお名前を伺ってもよろしいですか？",
             "reply": "",
             "jack_speaker": "ジャック"
           },
           {
             "turn_id": "cleaner_open_2",
-            "jack": "はい、こちらの名刺です",
+            "jack": "はい、名刺をどうぞ。会社名はこちらです。",
             "reply": "",
             "jack_speaker": "ミズノ"
           },
           {
             "turn_id": "cleaner_open_3",
-            "jack": "ありがとうございます。総務課に確認しますので、少々お待ちください",
+            "jack": "ありがとうございます。総務課に確認しますので、少しお待ちください。",
             "reply": "",
             "jack_speaker": "ジャック"
           }
@@ -118,19 +118,19 @@
           "talk": [
             {
               "turn_id": "cleaner_talk_0",
-              "jack": "承知しました",
+              "jack": "承知しました。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "cleaner_talk_1",
-              "jack": "担当のウラがお待ちしています。総務課へご案内しますね",
+              "jack": "お待たせしました。総務課でウラがお待ちです。ご案内しますね。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "cleaner_talk_2",
-              "jack": "ありがとうございます。お願いします",
+              "jack": "ありがとうございます。では、お願いします。",
               "reply": "",
               "jack_speaker": "ミズノ"
             }
@@ -159,7 +159,7 @@
           },
           {
             "turn_id": "siblings_open_1",
-            "jack": "ルビィ、先にごあいさつ。……こんにちは",
+            "jack": "ルビィ、先にごあいさつって言ったろ。……こんにちは。",
             "reply": "",
             "jack_speaker": "モリス"
           },
@@ -171,13 +171,13 @@
           },
           {
             "turn_id": "siblings_open_3",
-            "jack": "ほんとに！",
+            "jack": "ほんとにお仕事してる！",
             "reply": "",
             "jack_speaker": "ルビィ"
           },
           {
             "turn_id": "siblings_open_4",
-            "jack": "妹が昨日、近くのバス乗り場に傘を忘れたんです。見に行ったら、もうなくて。ここに届いていませんか？",
+            "jack": "妹が昨日、近くのバス乗り場に傘を忘れたんです。戻ったらなくて。ここに届いてませんか？",
             "reply": "",
             "jack_speaker": "モリス"
           }
@@ -186,19 +186,19 @@
           "talk": [
             {
               "turn_id": "siblings_talk_0",
-              "jack": "持つところに、タコの形の名札がついています。「ルビィ・ガダン」って書いてあります",
+              "jack": "持つところにタコの名札があります。「ルビィ・ガダン」って書いてあります。",
               "reply": "",
               "jack_speaker": "モリス"
             },
             {
               "turn_id": "siblings_talk_1",
-              "jack": "タコの名札……お仲間ですね",
+              "jack": "タコの名札……では、お仲間を探しましょう。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "siblings_talk_2",
-              "jack": "うん！",
+              "jack": "うん、タコさんがいるやつ！",
               "reply": "",
               "jack_speaker": "ルビィ"
             },
@@ -210,61 +210,61 @@
             },
             {
               "turn_id": "siblings_talk_4",
-              "jack": "あっ、わたしの！",
+              "jack": "あっ、わたしの！ 帰ってきた！",
               "reply": "",
               "jack_speaker": "ルビィ"
             },
             {
               "turn_id": "siblings_talk_5",
-              "jack": "はい、それです",
+              "jack": "はい、それです。名札もついてます。",
               "reply": "",
               "jack_speaker": "モリス"
             },
             {
               "turn_id": "siblings_talk_6",
-              "jack": "お名前も合っていますね。どうぞ",
+              "jack": "お名前、合っていますね。どうぞ。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "siblings_talk_7",
-              "jack": "ありがとう！",
+              "jack": "ありがとう、タコのおしごとのひと！",
               "reply": "",
               "jack_speaker": "ルビィ"
             },
             {
               "turn_id": "siblings_talk_8",
-              "jack": "お迎えが来てよかった。今度は一緒に帰ってあげてくださいね",
+              "jack": "見つかってよかったです。今日は傘も連れて帰ってあげてくださいね。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "siblings_talk_9",
-              "jack": "うん。今日はずっと持ってる！",
+              "jack": "うん。バスに乗るときも、ずっと持ってる！",
               "reply": "",
               "jack_speaker": "ルビィ"
             },
             {
               "turn_id": "siblings_talk_10",
-              "jack": "ありがとうございました",
+              "jack": "ありがとうございました。",
               "reply": "",
               "jack_speaker": "モリス"
             },
             {
               "turn_id": "siblings_talk_11",
-              "jack": "すっかり傘探し係だったわね",
+              "jack": "傘探し係、ご指名だったわね。",
               "reply": "",
               "jack_speaker": "ヒューズ"
             },
             {
               "turn_id": "siblings_talk_12",
-              "jack": "ご指名だったからね。……ちゃんと見つかって、ほっとした",
+              "jack": "うん。あんなに期待されるとさ。……見つかって、ほんとにほっとした。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "siblings_talk_13",
-              "jack": "ふふ。タコのお仕事、好評で何より",
+              "jack": "ふふ。タコのお仕事、好評で何より。",
               "reply": "",
               "jack_speaker": "ヒューズ"
             }
@@ -287,19 +287,19 @@
         "opening": [
           {
             "turn_id": "fuji_open_0",
-            "jack": "ハヤセ造園のフジです。サガンさんに、作業計画を",
+            "jack": "ハヤセ造園のフジです。サガンさんに作業計画を持ってきました。",
             "reply": "",
             "jack_speaker": "フジ"
           },
           {
             "turn_id": "fuji_open_1",
-            "jack": "住民課のジャックです。計画書を拝見してもよろしいですか",
+            "jack": "住民課のジャックです。計画書を拝見してもよろしいですか？",
             "reply": "",
             "jack_speaker": "ジャック"
           },
           {
             "turn_id": "fuji_open_2",
-            "jack": "どうぞ",
+            "jack": "どうぞ。配置も載せてあります。",
             "reply": "",
             "jack_speaker": "フジ"
           }
@@ -308,51 +308,51 @@
           "talk": [
             {
               "turn_id": "fuji_talk_0",
-              "jack": "おっ、来てくれたか！ こっちは大丈夫だ。案内頼む！",
+              "jack": "おっ、フジさん来たか！ 図面はこっちに広げてある。案内頼む！",
               "reply": "",
               "jack_speaker": "サガン",
               "visual_action": "internal_contact"
             },
             {
               "turn_id": "fuji_talk_1",
-              "jack": "わかった",
+              "jack": "分かった。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "fuji_talk_2",
-              "jack": "サガンがお待ちしています。建設課へご案内します",
+              "jack": "お待たせしました。サガンがお待ちです。建設課へご案内します。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "fuji_talk_3",
-              "jack": "ありがとう",
+              "jack": "ありがとう。お願いします。",
               "reply": "",
               "jack_speaker": "フジ"
             },
             {
               "turn_id": "fuji_talk_4",
-              "jack": "現地確認のお手伝いに、私が伺うこともあると思います。その際はよろしくお願いします",
+              "jack": "私も現地確認のお手伝いに伺うかもしれません。そのときは、よろしくお願いします。",
               "reply": "",
               "jack_speaker": "ジャック"
             },
             {
               "turn_id": "fuji_talk_5",
-              "jack": "……ああ。こちらこそ",
+              "jack": "……ああ。こちらこそ。",
               "reply": "",
               "jack_speaker": "フジ"
             },
             {
               "turn_id": "fuji_talk_6",
-              "jack": "このあとフジさんが測量するんだ。手が空いたら、手伝いに行ってくれるか？",
+              "jack": "このあとフジさんが測量するんだ。窓口が空いたら、現地を手伝ってくれるか？",
               "reply": "",
               "jack_speaker": "サガン",
               "visual_action": "internal_contact"
             },
             {
               "turn_id": "fuji_talk_7",
-              "jack": "うん。窓口が落ち着いたら、行ってみるよ",
+              "jack": "うん。窓口が落ち着いたら、行ってみるよ。",
               "reply": "",
               "jack_speaker": "ジャック"
             }

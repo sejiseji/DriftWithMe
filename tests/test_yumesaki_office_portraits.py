@@ -53,7 +53,9 @@ def test_saved_turn_rederives_emotion_without_new_save_fields():
     app = researcher()
     drain(app.office)
     app.office.ask_question("talk")
-    while not any("原因も" in line.text for line in app.office.active_dialogue_lines()):
+    while not any(
+        "原因はまだ特定できていません" in line.text for line in app.office.active_dialogue_lines()
+    ):
         assert app.office.advance_dialogue_step()
     assert identity(app)[0] == YUMESAKI_PORTRAITS["worried"]
     before = snapshot(app)

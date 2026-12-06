@@ -444,7 +444,7 @@ def test_office_report_uses_native_pages_without_clipping_and_reveal_before_adva
     start_report(app)
     for i, (speaker, text) in enumerate(REPORT):
         playback = app.sync_office_dialogue_playback()
-        assert len(playback.pages) == 1
+        assert playback.pages
         assert (
             "".join(line.text for page in playback.pages for line in page) == f"{speaker}: {text}"
         )
@@ -456,9 +456,13 @@ def test_office_report_uses_native_pages_without_clipping_and_reveal_before_adva
                 )
                 assert line.speaker == speaker and not line.visitor
                 assert app.office_dialogue_line_color(line) == (10 if speaker == "エトウ" else 7)
-        assert app.advance_office_dialogue_page()  # Standard first click reveals.
-        assert app.office.week3_progress.report_index == i
-        assert app.advance_office_dialogue_page()  # Second click advances once.
+        for page_index in range(len(playback.pages)):
+            assert playback.page_index == page_index
+            assert app.advance_office_dialogue_page()  # Reveal before advancing.
+            assert app.office.week3_progress.report_index == i
+            assert app.advance_office_dialogue_page()
+            if page_index + 1 < len(playback.pages):
+                assert app.office.week3_progress.report_index == i
     assert app.office.complete and app.week3_dialogue is None
 
 

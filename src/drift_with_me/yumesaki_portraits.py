@@ -6,7 +6,7 @@ YUMESAKI_PORTRAITS = {
 }
 # Existing counter dialogue only. Other approved expressions remain registered for later lines.
 YUMESAKI_EXPRESSIONS = {
-    "げ、原因も、今は特定できていなくて……": "worried",
+    "ええ。色も形も気になりますが、原因はまだ特定できていません。": "worried",
 }
 
 

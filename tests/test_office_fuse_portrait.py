@@ -71,7 +71,7 @@ def test_fuse_holds_across_jack_and_returns_to_current_visitor_with_default_fall
     app = siblings_app()
     session = app.office.current_session
     for speaker, text, identity, expression in [
-        ("ヒューズ", "ふふ。タコのお仕事、好評で何より", "fuse_matte", "smile"),
+        ("ヒューズ", "ふふ。タコのお仕事、好評で何より。", "fuse_matte", "smile"),
         ("ジャック", "確認", "fuse_matte", "smile"),
         ("ヒューズ", "未指定の会話", "fuse_matte", "normal"),
         ("ルビィ", "確認", "ruby_matte", "normal"),

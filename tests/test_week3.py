@@ -96,7 +96,7 @@ def test_every_partial_return_reports_only_known_then_redeploy(targets):
     facts = set(app.office.site_progress.facts)
     lines = app.office.site_progress.travel_lines("back")
     if not facts:
-        assert "まだ確認できていない" in lines[0][1]
+        assert lines[0][1] == "まだ見られてないけど、いったん戻ろうか。"
     elif facts != FACTS:
         for t in SITE_FACTS:
             assert LABELS[t] in lines[0][1]
@@ -109,10 +109,15 @@ def test_every_partial_return_reports_only_known_then_redeploy(targets):
         case = app.office.current_case
         if case.visitor.name == "サガン":
             text = case.questions[0].jack_text
-            assert ("通りにくそう" in text) == ("route_bank" in facts)
-            assert ("石が出てる" in text) == ("route_stone" in facts)
+            assert ("地面がへこんでた" in text) == ("route_bank" in facts)
+            assert (any(word in text for word in ("石が出てる", "石が出てた"))) == (
+                "route_stone" in facts
+            )
             if facts != FACTS:
-                assert case.questions[0].visitor_reply == "了解。残りも、見られたら教えてくれ"
+                assert (
+                    case.questions[0].visitor_reply
+                    == "了解。見られたところからでいい。残りも分かったら教えてくれ。"
+                )
         resolve(app.office)
         app.office.advance_case()
         restored(app)

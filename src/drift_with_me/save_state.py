@@ -163,6 +163,15 @@ def office_snapshot(office):
     return data
 
 
+@lru_cache(maxsize=1)
+def legacy_counter_dialogue():
+    # Counter cursors from the public build saved displayed text, not just turn IDs.
+    return {
+        case_id: {(speaker, old, action): new for speaker, old, action, new in rows}
+        for case_id, rows in load_data_json("office_dialogue_legacy.json").items()
+    }
+
+
 def restore_counter(office, raw):
     from drift_with_me.office import DialogueLine, supervisor_speaker_name
 
@@ -204,10 +213,10 @@ def restore_counter(office, raw):
     if case.case_id == "OFF-JUN-W4-CLEANER" and isinstance(lines, list):
         legacy_text = {
             ("おはようございます。エアコン清掃の件で伺いました。作業の予定を確認したくて"): (
-                "おはようございます。清掃のミズノです。エアコンの作業予定を確認したくて"
+                "おはようございます。清掃のミズノです。エアコンの作業予定を、先に確認しておきたくて。"
             ),
             ("ウラさん、エアコン清掃の方がお見えです。作業予定を確認したいとのことです"): (
-                "ウラさん、清掃のミズノさんがお見えです。作業予定を確認したいとのことです"
+                "ウラさん、清掃のミズノさんがお見えです。エアコンの作業予定を確認したいそうです。"
             ),
         }
         lines = [
@@ -220,11 +229,24 @@ def restore_counter(office, raw):
             else line
             for line in lines
         ]
+    aliases = legacy_counter_dialogue().get(case.case_id, {})
+    if aliases and isinstance(lines, list):
+        lines = [
+            [line[0], aliases.get(tuple(line), line[1]), line[2]]
+            if isinstance(line, list)
+            and len(line) == 3
+            and all(value is None or isinstance(value, str) for value in line)
+            else line
+            for line in lines
+        ]
     if (
         not isinstance(lines, list)
         or len(lines) > 100
         or any(
-            not isinstance(line, list) or len(line) != 3 or tuple(line) not in allowed
+            not isinstance(line, list)
+            or len(line) != 3
+            or not all(value is None or isinstance(value, str) for value in line)
+            or tuple(line) not in allowed
             for line in lines
         )
     ):

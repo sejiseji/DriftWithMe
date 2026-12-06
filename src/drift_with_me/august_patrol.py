@@ -27,7 +27,7 @@ NPCS = (
         (80, 636),
         "aug_npc_yumesaki",
         "yumesaki_map_knees",
-        "あ、こんにちは。今日は木陰の植物を……。つい、見入ってしまって",
+        "あ、こんにちは。この木陰の葉、見ていたら……すみません、また見入ってました。",
         True,
     ),
     PatrolNPC(
@@ -36,7 +36,7 @@ NPCS = (
         (104, 614),
         "aug_npc_miyano",
         "miyano_map_knees",
-        "先生と一緒に記録中です！ ここの植物も、ちゃんと残しておきたくて！",
+        "先生が見てる間に、私が記録です！ ここの植物も、ちゃんと残したくて。",
         True,
     ),
     PatrolNPC(
@@ -45,7 +45,7 @@ NPCS = (
         (795, 902),
         "aug_npc_iwama",
         "iwama_bust_normal",
-        "何じゃ。今日はここで少し休んどるだけじゃ",
+        "何じゃ。ここで休んどるだけじゃ。……静かでええな。",
     ),
     PatrolNPC(
         "merrill",
@@ -53,7 +53,7 @@ NPCS = (
         (824, 854),
         "aug_npc_merrill",
         "merrill_matte",
-        "花を眺めていたところなんです",
+        "花を眺めていたんです。この色、次の手芸の集まりで使ってみようかしら。",
     ),
     PatrolNPC(
         "morris",
@@ -61,7 +61,7 @@ NPCS = (
         (836, 832),
         "aug_npc_morris",
         "morris_matte",
-        "今日は二人で来ています",
+        "今日は二人で来ています。ルビィ、先に行きすぎないでね。",
         map_size=28,
     ),
     PatrolNPC(
@@ -70,7 +70,7 @@ NPCS = (
         (848, 822),
         "aug_npc_ruby",
         "ruby_matte",
-        "お花、いっぱいあるね！",
+        "見て見て、お花！ こっちにもある！",
         map_size=24,
     ),
     PatrolNPC(
@@ -79,7 +79,7 @@ NPCS = (
         (214, 362),
         "aug_npc_fuji",
         "fuji_map_knees",
-        "花壇を見てたんだ。仕上がってからも、つい足が向いてな",
+        "花壇を見に来たんだ。仕上げたあとも、足が勝手にこっちへ向くんだよ。",
         True,
     ),
     PatrolNPC(
@@ -88,7 +88,7 @@ NPCS = (
         (480, 280),
         "aug_npc_ramel",
         "nervous_elf_woodsman",
-        "今日は岸から見ています。ここからなら、落ち着いて見られます",
+        "今日は岸からです。ここなら、音がしても落ち着いて聞いていられます。",
     ),
     PatrolNPC(
         "hero",
@@ -96,7 +96,7 @@ NPCS = (
         (950, 286),
         "aug_npc_hero",
         "smug_blond_hero",
-        "おお、君か。今日は水路沿いを歩いていたところだ",
+        "おお、君か。今は案内がなくても分かるぞ。この水路でひと休みする場所ならな。",
     ),
     PatrolNPC(
         "mina",
@@ -104,7 +104,7 @@ NPCS = (
         (108, 124),
         "aug_npc_mina",
         "succubus_green",
-        "こんにちは。少し散歩に来たんです。今日は、のんびりと",
+        "こんにちは。今日は散歩です。……行き先も、決めなくていいんですよね。",
     ),
     PatrolNPC(
         "grow",
@@ -112,7 +112,7 @@ NPCS = (
         (202, 256),
         "aug_npc_grow",
         "tired_gray_oldman",
-        "ここで少し休んでいくよ。……ああ、そっちもお疲れさん",
+        "今日は書類なしだ。ひと休みしていくよ。……ああ、そっちもお疲れさん。",
     ),
     PatrolNPC(
         "takanashi",
@@ -120,7 +120,7 @@ NPCS = (
         (274, 342),
         "aug_npc_takanashi",
         "takanashi_matte",
-        "今日はゆっくり歩いています",
+        "今日は急ぐ用事もありませんから、少し遠回りして帰ります。",
     ),
     PatrolNPC(
         "yoake",
@@ -128,7 +128,7 @@ NPCS = (
         (286, 454),
         "aug_npc_yoake",
         "yoake_matte",
-        "このあたりも、歩いてみようと思って",
+        "買い物の道だけじゃなくて、こっちも覚えたくて。今日は地図なしです。",
     ),
     PatrolNPC(
         "sagan",
@@ -136,7 +136,7 @@ NPCS = (
         (394, 450),
         "aug_npc_sagan",
         "sagan_matte",
-        "道の様子を見に来たところです",
+        "道を見に来たんだ。前は資材が通れるか見てたろ。今日は歩く側で、な。",
     ),
     PatrolNPC(
         "ura",
@@ -144,7 +144,7 @@ NPCS = (
         (904, 144),
         "aug_npc_ura",
         "ura_matte",
-        "点検口の周りを見ていました。ふたは開けていません",
+        "点検口の周りを見ていました。ふたは開けてませんよ。今日は外の様子だけ、記録しておきます。",
     ),
 )
 BY_ID = {"aug_patrol_" + n.key: n for n in NPCS}
@@ -279,9 +279,12 @@ class PatrolMixin:
 
         if n.key in {"morris", "ruby"} and "crayon_drawing" not in owned_collectibles(self):
             lines += (
-                ("モリス", "夏の思い出に、タコの絵を描いたんだ。"),
-                ("ルビィ", "クレパスで描いたの。ジャックさんにあげる！"),
-                ("ジャック", "ありがとう。部屋の低いところに飾ろう。"),
+                ("モリス", "夏の思い出に、タコの絵を描いたんだ。ほら、ルビィ。"),
+                ("ルビィ", "クレパスで描いたの！ ジャックさんにあげる！"),
+                (
+                    "ジャック",
+                    "ありがとう。部屋の低いところに飾るね。そこなら毎日、目が合いそうだ。",
+                ),
             )
         self.patrol_dialogue = FieldConversation(ident, lines, target_speaker=n.name)
         self.patrol_wait_release = True

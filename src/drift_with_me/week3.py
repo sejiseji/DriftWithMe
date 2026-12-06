@@ -17,12 +17,12 @@ from drift_with_me.office import (
 KEY_ID = "jun_w3_old_key"
 KEY_POSITION = (954, 170)
 KEY_LINES = (
-    ("ジャック", "あ、鍵だ。さっきのふたのかな"),
-    ("ヒューズ", "番号が同じね。ウラさんに見せてみましょうか"),
+    ("ジャック", "あ、鍵だ。さっきのふたに合うかな？"),
+    ("ヒューズ", "札の番号が同じね。試す前に、ウラさんに見せましょう。"),
 )
 KEY_FIRST_LINES = (
-    ("ジャック", "これ、鍵じゃない？ 札に番号がついてる"),
-    ("ヒューズ", "古そうね。ウラさんに見せてみましょうか"),
+    ("ジャック", "これ、鍵じゃない？ 札に番号が書いてある。"),
+    ("ヒューズ", "ずいぶん古そうね。番号ごと、ウラさんに見せましょう。"),
 )
 
 TASK_CASE = "OFF-JUN-W3-SAGAN"
@@ -40,20 +40,20 @@ LABELS = {
 }
 LINES = {
     "jun_w2_canal_bank": (
-        ("ジャック", "足元がへこんでる。荷物を抱えてここを通るのは、ちょっと大変そうだな"),
-        ("ヒューズ", "そうね。足元を確かめながら運ぶことになりそう。ここは伝えておきましょう"),
+        ("ジャック", "このへこみかあ。荷物で足元が見えなかったら、つまずきそう。"),
+        ("ヒューズ", "そうね。運ぶ前に知っておきたい場所だわ。伝えておきましょう。"),
     ),
     "jun_w2_old_hatch": (
-        ("ジャック", "水源から見て、この位置……うん、記録と合ってる"),
-        ("ヒューズ", "ふたの縁に草がかかってるわね。開けるなら、先に周りを片づけることになりそう"),
-        ("ジャック", "鍵穴がある。横には管理番号……記録しておこう"),
-        ("ヒューズ", "ええ。今日は開けずに、ウラさんに伝えましょう"),
+        ("ジャック", "水源があっちで、ここにふた。うん、ウラさんの記録と同じだ。"),
+        ("ヒューズ", "縁に草がかかってるわ。開けるなら、まず周りを片づけないとね。"),
+        ("ジャック", "鍵穴がある。横に管理番号も……控えておこう。"),
+        ("ヒューズ", "ええ。今日は開けずに、見えたところまで伝えましょう。"),
     ),
     "jun_w2_shade": (
-        ("ジャック", "この石、荷車だと引っかかりそうじゃない？"),
+        ("ジャック", "この石、足ならまたげるけど……荷車は止まりそうじゃない？"),
         (
             "ヒューズ",
-            "そうね。場所が伝わるよう、道の曲がり角も覚えておきましょう",
+            "そうね。どの曲がり角かも覚えておきましょう。サガンさんに伝えやすいわ。",
         ),
     ),
 }
@@ -78,14 +78,14 @@ class Week3Progress:
     def lines_for(self, target):
         if target == KEY_ID:
             if self.key_collected:
-                return (("ジャック", "ここにあった鍵は、もう持ってるね"),)
+                return (("ジャック", "ここの鍵なら、もう拾ってあるよ。"),)
             return KEY_LINES if "hatch_matched" in self.facts else KEY_FIRST_LINES
         if SITE_FACTS[target] in self.facts:
-            return (("ジャック", "ここは、さっき確認したとおりだね。"),)
+            return (("ジャック", "うん、さっき確認したとおりだね。"),)
         if target == "jun_w2_old_hatch" and self.key_collected:
             return LINES[target][:2] + (
-                ("ジャック", "鍵穴がある。ここにも、鍵の札と同じ管理番号だ"),
-                ("ヒューズ", "このふたの鍵かもしれないわね。ウラさんに確かめましょう"),
+                ("ジャック", "鍵穴の横、拾った鍵の札と同じ番号だ。"),
+                ("ヒューズ", "ここの鍵かもしれないわ。開ける前にウラさんに確かめましょう。"),
             )
         return LINES[target]
 
@@ -113,44 +113,44 @@ class Week3Progress:
     def travel_lines(self, direction):
         if direction == "out":
             return (
-                ("ジャック", "点検口と、資材を運ぶ道。今日は二つだね"),
-                ("ヒューズ", "ええ。近い所でよかったわ。順に見ていきましょう"),
+                ("ジャック", "点検口と資材の道。今日の分は二つだね。"),
+                ("ヒューズ", "ええ。どちらも近くて助かるわ。順に見ていきましょう。"),
             )
         if self.key_collected and not self.key_consulted:
             return (
                 (
                     "ジャック",
-                    "この鍵、ウラさんに見せよう。道で気になった所も伝えないとね"
+                    "この鍵はウラさんに。道で気になった所も、戻ったら伝えよう。"
                     if self.facts == FACTS
-                    else "この鍵、ウラさんに見せよう。まだ見てない所は、また来てからだね",
+                    else "鍵はウラさんに見せよう。まだ見てない所は、次だね。",
                 ),
-                ("ヒューズ", "ええ。まずは札の番号を確かめてもらいましょう"),
+                ("ヒューズ", "ええ。まず札の番号を見てもらいましょう。"),
             )
         if self.facts == FACTS and not self.key_collected:
             return (
-                ("ジャック", "点検口と道は見られた。鍵はまだ見つかってないね"),
-                ("ヒューズ", "一度戻りましょう。続きは、また来てからでいいわ"),
+                ("ジャック", "点検口と道は見た。鍵だけ、まだ見つかってないね。"),
+                ("ヒューズ", "ええ。いったん戻りましょう。鍵は次に探せばいいわ。"),
             )
         if self.facts == FACTS:
             return (
-                ("ジャック", "点検口は記録どおり。道も、気になる所が二つあったね"),
+                ("ジャック", "点検口は記録どおり。道は、へこみと石だね。"),
                 (
                     "ヒューズ",
-                    "ええ。戻ってサガンたちに聞いてもらいましょう。どう運ぶか考えやすくなるわ",
+                    "ええ。戻ったら二人に伝えましょう。運び方を考える手がかりになるわ。",
                 ),
             )
         seen = "、".join(LABELS[t] for t, f in SITE_FACTS.items() if f in self.facts)
         missing = "、".join(LABELS[t] for t, f in SITE_FACTS.items() if f not in self.facts)
         jack = (
-            f"{seen}は見られたけど、{missing}はまだだね"
+            f"{seen}は見られたね。{missing}は、次に来たときだな。"
             if seen
-            else "まだ確認できていないけど、一度戻ろうか"
+            else "まだ見られてないけど、いったん戻ろうか。"
         )
         return (
             ("ジャック", jack),
             (
                 "ヒューズ",
-                "続きはまたにしましょう。どこまで見たか、忘れないうちに伝えておけばいいわ",
+                "続きはまたね。どこまで見たかだけ、忘れないうちに報告しましょう。",
             ),
         )
 
@@ -170,17 +170,20 @@ class Week3Office(OfficePrototype):
         progress = self.site_progress
         if progress.key_collected:
             text = (
-                "点検口の近くで鍵を拾いました。札には、ふたと同じ管理番号がついています"
+                "点検口の近くで鍵を拾いました。札とふたに、同じ管理番号がついていました。"
                 if "hatch_matched" in facts
-                else "古い鍵を拾いました。札の番号を、記録で見てもらえますか？"
+                else "古い鍵を拾いました。この札の番号、記録で見てもらえますか？"
             )
             reply = (
-                "ああ、この番号ですね。記録の続きに、点検の控えがあります。そちらも探しておきますね"
+                "ああ、この番号ですね。続きの記録に点検の控えがあるはずです。そちらも探しておきますね。"
                 if "hatch_matched" in facts
-                else "記録では、あの点検口の番号ですね。現地の番号も確かめてもらえますか？"
+                else (
+                    "記録では、あの点検口の番号ですね。"
+                    "念のため、ふたの番号も現地で見てもらえますか？"
+                )
             )
             if progress.key_consulted:
-                reply = "はい。その番号の控えは、こちらでも引き続き探しておきますね"
+                reply = "はい。この番号の控えは、こちらでも引き続き探しておきますね。"
             cases[4] = replace(
                 cases[4],
                 questions=(
@@ -195,23 +198,28 @@ class Week3Office(OfficePrototype):
         if not {"route_bank", "route_stone"} <= facts:
             parts = []
             if "route_bank" in facts:
-                parts.append("水源の近くで地面がへこんでて、荷物を持つと通りにくそうだった。")
+                parts.append(
+                    "水源の近くで地面がへこんでた。荷物を持って通るには、足元が悪そうだよ。"
+                )
             if "route_stone" in facts:
-                parts.append("木陰までの道に石が出てる。")
+                parts.append("木陰までの道に、石が出てる所があったよ。")
             text = "".join(parts) or (
-                "点検口は確認できた。道のほうは、まだだよ。"
+                "点検口は見られたけど、道はまだだよ。"
                 if "hatch_matched" in facts
-                else "まだ確認できてない。改めて見てくるよ。"
+                else "まだ見られてない。改めて見てくるよ。"
             )
             q = replace(
                 cases[5].questions[0],
                 jack_text=text,
-                visitor_reply="了解。残りも、見られたら教えてくれ",
+                visitor_reply="了解。見られたところからでいい。残りも分かったら教えてくれ。",
                 answer_summary="確認できた内容だけを報告",
             )
             cases[5] = replace(cases[5], questions=(q,))
         if facts != FACTS and {"route_bank", "route_stone"} <= facts:
-            q = replace(cases[5].questions[0], visitor_reply="了解。残りも、見られたら教えてくれ")
+            q = replace(
+                cases[5].questions[0],
+                visitor_reply="了解。見られたところからでいい。残りも分かったら教えてくれ。",
+            )
             cases[5] = replace(cases[5], questions=(q,))
         script = self.full_report_scripts[cases[5].case_id]
         if not progress.ready:

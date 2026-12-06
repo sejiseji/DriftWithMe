@@ -125,7 +125,7 @@ def test_normal_story_dispatch_creates_site_specific_swarm_without_developer_fla
     [
         (("urchin",) * 6, 12, 0, "電力"),
         (("slug",) * 6, 12, 100, "とどめ"),
-        (("urchin", "slug") * 3, 12, 100, "混ざって"),
+        (("urchin", "slug") * 3, 12, 100, "二種類"),
     ],
 )
 def test_shortages_keep_successful_capture_cost_without_partial_kills(
