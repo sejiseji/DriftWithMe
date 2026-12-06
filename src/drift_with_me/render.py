@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
-from drift_with_me import pixel_stability, wind_life
+from drift_with_me import opening_combat_cue, pixel_stability, wind_life
 from drift_with_me.abnormal_urchin_arms import (
     AbnormalUrchinArmSystem,
     UrchinArmRig,
@@ -4099,8 +4099,9 @@ class Renderer:
                 color = 13
         x = int(point.x)
         y = int(point.y)
+        pose_scale, striking = opening_combat_cue.enemy_pose(model, enemy.id)
         sprite_placement = self.draw_enemy_sprite(
-            model, enemy, camera, enemy_x, enemy_z, presentation.jump_y
+            model, enemy, camera, enemy_x, enemy_z, presentation.jump_y, pose_scale=pose_scale
         )
         if sprite_placement is not None:
             left, top, width, height = sprite_placement.rect
@@ -4108,6 +4109,7 @@ class Renderer:
             y = top + height // 2
             radius = max(radius, max(width, height) // 2)
         else:
+            radius = max(1, round(radius * pose_scale))
             pyxel.circ(x, y, radius, color)
             for index in range(8):
                 angle = index * math.tau / 8.0
@@ -4119,6 +4121,12 @@ class Renderer:
                     7,
                 )
         if not show_exploration_state:
+            if striking:
+                # Short outward strokes hug the silhouette instead of competing with the HUD.
+                half = sprite_placement.rect[2] // 2 if sprite_placement is not None else radius
+                left, right = x - half - 3, x + half + 3
+                pyxel.line(left - 4, y - 2, left, y, 7)
+                pyxel.line(right, y, right + 4, y - 2, 7)
             session = model.combat_session
             if (
                 is_nudibranch(enemy)
@@ -4192,6 +4200,8 @@ class Renderer:
         x: float | None = None,
         z: float | None = None,
         y: float = 0.0,
+        *,
+        pose_scale: float = 1.0,
     ):
         if is_nudibranch(enemy):
             return draw_nudibranch(
@@ -4204,7 +4214,9 @@ class Renderer:
                 y,
             )
         if enemy.kind == "abnormal" and self.abnormal_urchin_ik_enabled(model):
-            placement = self.draw_abnormal_urchin_ik_sprite(model, enemy, camera, x, z, y)
+            placement = self.draw_abnormal_urchin_ik_sprite(
+                model, enemy, camera, x, z, y, pose_scale=pose_scale
+            )
             if placement is not None:
                 return placement
         placement = self.enemy_sprite_placement(model, enemy, camera, x, z, y)
@@ -4213,6 +4225,7 @@ class Renderer:
         asset = self.enemy_sprite_asset(model, enemy)
         if asset is None:
             return None
+        placement = opening_combat_cue.scale_at_anchor(placement, pose_scale)
         self.draw_atmospheric_scaled_sprite(asset, placement)
         return placement
 
@@ -4234,6 +4247,8 @@ class Renderer:
         x: float | None = None,
         z: float | None = None,
         y: float = 0.0,
+        *,
+        pose_scale: float = 1.0,
     ):
         body = self.abnormal_urchin_ik_asset(model, "body_asset")
         if body is None:
@@ -4248,6 +4263,7 @@ class Renderer:
         if placement is None:
             return None
 
+        placement = opening_combat_cue.scale_at_anchor(placement, pose_scale)
         state = self.abnormal_urchin_arm_pose_state(model, enemy)
         attack_x, attack_y = self.abnormal_urchin_attack_local_direction(model, enemy, camera)
         rig = self.abnormal_urchin_arms.ensure_rig(enemy.id, state, attack_x, attack_y)
@@ -4921,19 +4937,40 @@ class Renderer:
         bob += self.interaction_actor_jump(model, "energy_refill")
         bob += self.combat_victory_actor_jump(model, "buddy")
         bob += presentation.jump_y
-        if self.draw_buddy_sprite(model, camera, bob, presentation.x, presentation.z):
-            return
-        half = model.buddy_cube_size / 2.0
-        self.draw_box(
-            camera,
-            presentation.x,
-            presentation.z,
-            half,
-            half,
-            model.buddy_cube_size,
-            buddy.y + bob,
-            10,
-        )
+        ready = opening_combat_cue.fuse_pose(model)
+        if ready:
+            bob = bob * 0.25 + 8.0 * ready
+        if not self.draw_buddy_sprite(model, camera, bob, presentation.x, presentation.z):
+            half = model.buddy_cube_size / 2.0
+            self.draw_box(
+                camera,
+                presentation.x,
+                presentation.z,
+                half,
+                half,
+                model.buddy_cube_size,
+                buddy.y + bob,
+                10,
+            )
+        if ready:
+            self.draw_opening_fuse_cue(model, camera, presentation, bob)
+
+    def draw_opening_fuse_cue(self, model, camera, presentation, bob) -> None:
+        placement = self.buddy_sprite_placement(model, camera, bob, presentation.x, presentation.z)
+        if placement is not None:
+            left, top, width, _height = placement.rect
+            right = left + width
+        else:
+            pos = camera.project(
+                Vec3(presentation.x, model.buddy.y + bob + model.buddy_cube_size, presentation.z)
+            )
+            if pos is None:
+                return
+            left, right, top = round(pos.x) - 5, round(pos.x) + 5, round(pos.y)
+        # Hold a pair of small sparks while Fuse is ready. Not a second rhythm cue.
+        pyx = self.pyxel
+        pyx.line(left - 6, top - 5, left - 2, top - 1, 10)
+        pyx.line(right + 1, top - 1, right + 5, top - 5, 10)
 
     def buddy_sprite_placement(
         self,

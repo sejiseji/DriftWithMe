@@ -122,6 +122,7 @@ class CombatSession:
     bubble_used: bool = False
     zap_used: bool = False
     victory_actor: str | None = None
+    opening_visual_cue: bool = False
 
 
 @dataclass
@@ -225,6 +226,7 @@ class GameModel:
         self.manual_velocity_x = 0.0
         self.manual_velocity_z = 0.0
         self.combat_session: CombatSession | None = None
+        self._opening_urchin_cue_used = False
         self.swarm_field = None
         self.combat_reentry_cooldowns: dict[str, float] = {}
         self.sighting_locked = False
@@ -3103,8 +3105,11 @@ class GameModel:
         self.player.barrier_active = False
         self.face_actor_toward(enemy.x, enemy.z)
         pattern_id, marker_positions = self.combat_pattern_for_enemy(enemy)
+        opening_visual_cue = not self._opening_urchin_cue_used and not is_nudibranch(enemy)
+        self._opening_urchin_cue_used |= opening_visual_cue
         self.combat_session = CombatSession(
             enemy_id=enemy.id,
+            opening_visual_cue=opening_visual_cue,
             snapshot=snapshot,
             player_return_x=player_return_x,
             player_return_z=player_return_z,
