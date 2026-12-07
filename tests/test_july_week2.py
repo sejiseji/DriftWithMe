@@ -113,6 +113,13 @@ def test_order_independence_partial_return_resume_final_report_and_next_authored
     assert decode(encode(snapshot(app)))[1][WorkWeek(7, 2)].week2_progress.phase == "done"
 
 
+def test_giant_tree_dialogue_works_as_first_field_observation():
+    app, _ = app2(True)
+    assert not app.office.week2_progress.checked
+    assert app.begin_week2_observation("jul_w2_obs_giant")
+    assert app.week2_dialogue.lines[0][1] == "先生が言ってたマゼンタの葉は、ここからは見えないね。"
+
+
 def test_save_failure_does_not_advance_observation_or_complete_week():
     app, storage = app2(True)
     ident = next(iter(SITES))

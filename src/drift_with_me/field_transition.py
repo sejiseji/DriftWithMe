@@ -47,7 +47,7 @@ def travel_lines(
     elif interrupted or progress.interrupted:
         jack, fuse = (
             "ここから先は足が止まるな。……戻ろう。",
-            "ええ。危なくて引き返したことも、ちゃんと伝えましょう。",
+            "ええ。足元に気をつけて、来た道を戻りましょう。",
         )
     elif progress.enemy_ids:
         jack, fuse = (

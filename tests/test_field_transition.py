@@ -120,9 +120,9 @@ def test_result_dialogue_does_not_turn_observation_into_success(kind):
     assert len(travel_lines("back", p)) == 2 and p == before
     assert ("対処できた" in text) == (kind == "dealt")
     assert "勇者" not in text
-    assert "危なくて引き返した" in "".join(
-        line for _, line in travel_lines("back", FieldProgress(), interrupted=True)
-    )
+    retreat = "".join(line for _, line in travel_lines("back", FieldProgress(), interrupted=True))
+    assert "来た道を戻りましょう" in retreat
+    assert "危なくて" not in retreat
 
 
 def test_other_case_cannot_inherit_lamel_place_or_cause_dialogue():

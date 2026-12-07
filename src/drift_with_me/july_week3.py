@@ -398,10 +398,15 @@ class JulyWeek3Mixin:
         return False
 
     def week3_lines(self, target):
+        p = self.office.week3_progress
         if target in SMALL:
+            if p.recovered - {target}:
+                return (
+                    ("ジャック", "こっちにもあった。さっきと同じだね。"),
+                    ("ヒューズ", "ええ。これも電撃で止めて、持ち帰りましょう。"),
+                )
             return SMALL_LINES
         if target == PARENT:
-            p = self.office.week3_progress
             if p.recovered == set(SMALL):
                 if p.ring_unlocked:
                     return (
@@ -419,6 +424,11 @@ class JulyWeek3Mixin:
                         "ヒューズ",
                         "複雑な造りね。これは直接ショートさせないわ。リングのロックを外してから、接続を止めましょう。",
                     ),
+                )
+            if not p.found:
+                return (
+                    ("ジャック", "黒い箱だ。白い縁取りがあるね。"),
+                    ("ヒューズ", "無理に開けず、周りにほかの装置がないか見てみましょう。"),
                 )
             return (
                 ("ジャック", "白い枠は同じだ。でも、こっちはずいぶん大きいし、造りも複雑そう。"),

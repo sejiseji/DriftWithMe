@@ -55,10 +55,10 @@ class FieldProgress:
         elif self.enemy_ids:
             facts.append("abnormal_urchin_present")
             lines.append("現地で異常個体を確認しました。")
+        lines.append("異音の原因は、まだ確認できていません。")
         if self.interrupted and not self.dealt_target_ids:
             facts.append("visit_interrupted")
             lines.append("危険があり、確認を途中で切り上げました。")
-        lines.append("異音の原因は、まだ確認できていません。")
         return code, tuple(facts), tuple(lines)
 
 
@@ -149,8 +149,8 @@ RETURN_TURNS = {
     ),
     "INTERRUPTED": (
         (
-            ("ジャック", "危険があったので、途中で戻りました。"),
-            ("ラメル", "無事でよかったです。分かったところだけ教えてください。"),
+            ("ジャック", "お待たせしました。浅瀬で分かったことをお伝えしますね。"),
+            ("ラメル", "はい。お願いします。"),
         ),
         (
             ("ジャック", "まだ確認できていないところがあります。今は近寄らないでください。"),

@@ -84,6 +84,7 @@ def test_interrupted_discovery_dialogue_resumes_at_same_line_and_debug_is_separa
 def test_parent_early_visit_is_observation_only_and_positions_do_not_block_access():
     app, _ = app3()
     assert app.begin_week3_target(PARENT)
+    assert app.week3_dialogue.lines[0][1] == "黒い箱だ。白い縁取りがあるね。"
     while app.week3_dialogue is not None:
         app.advance_week3_dialogue()
     assert app.office.week3_progress.parent_seen
@@ -95,6 +96,33 @@ def test_parent_early_visit_is_observation_only_and_positions_do_not_block_acces
         obj = app.world.object_by_id(ident)
         assert obj is not None and not obj.solid
         assert not app.world.collides_player(x + 18, z + 10, 1, 1)
+
+
+@pytest.mark.parametrize("first", SMALL)
+def test_device_dialogue_follows_either_exploration_order_and_survives_resume(first):
+    app, _ = app3()
+    second = next(ident for ident in SMALL if ident != first)
+    assert app.begin_week3_target(first)
+    assert "黒い面に、白い枠" in app.week3_dialogue.lines[0][1]
+    while app.week3_dialogue:
+        assert app.advance_week3_dialogue()
+    for seconds in DURATIONS:
+        assert app.update_july_week3(seconds)
+
+    assert app.begin_week3_target(PARENT)
+    assert "白い枠は同じだ" in app.week3_dialogue.lines[0][1]
+    while app.week3_dialogue:
+        assert app.advance_week3_dialogue()
+
+    assert app.begin_week3_target(second)
+    lines = app.week3_dialogue.lines
+    assert lines[0][1] == "こっちにもあった。さっきと同じだね。"
+    assert "電撃" in lines[1][1]
+    assert app.advance_week3_dialogue()
+    app.office.week3_progress = decode(encode(snapshot(app)))[1][WorkWeek(7, 3)].week3_progress
+    app.week3_dialogue = None
+    app.update_july_week3(0)
+    assert app.week3_dialogue.lines == lines and app.week3_dialogue.index == 1
 
 
 def test_save_failure_does_not_start_scene_or_mark_collection():

@@ -268,7 +268,9 @@ def test_lamel_uses_authored_return_with_real_reports_and_preserves_interruption
         tail = [line.text for line in session.dialogue[-(len(reports[code]) + 4) :]]
         assert tuple(tail[2:-2]) == reports[code]
         if code == "INTERRUPTED":
-            assert tail[0] == "危険があったので、途中で戻りました。"
+            assert tail[0] == "お待たせしました。浅瀬で分かったことをお伝えしますね。"
+            assert sum("危険" in line for line in tail) == 1
+            assert reports[code][-2] == "異音の原因は、まだ確認できていません。"
         else:
             assert tail[:2] == ["現地を見てきました。結果をお伝えしますね。", "お願いします。"]
             assert tail[-2:] == [
