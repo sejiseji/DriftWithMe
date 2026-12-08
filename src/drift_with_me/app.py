@@ -11,7 +11,7 @@ from drift_with_me.august import AugustMixin
 from drift_with_me.august_patrol import PatrolMixin
 from drift_with_me.build_info import BUILD_LABEL
 from drift_with_me.camera import CameraController
-from drift_with_me.collectibles import CollectibleMixin, owned_collectibles
+from drift_with_me.collectibles import CollectibleMixin, CollectibleSaveRetry, owned_collectibles
 from drift_with_me.dialogue_voice import voice_for_speaker
 from drift_with_me.document_reading import reading_pose_pixels
 from drift_with_me.east_site import SITE_FACTS, SITE_LABELS, EastSiteProgress
@@ -1722,8 +1722,8 @@ class DriftWithMeApp(
             self.field_transition.lines = self.office.july_progress.travel_lines("out")
         if self.week2_active() and self.office.active_field_task:
             self.field_transition.lines = (
-                ("ジャック", "フジさんの花壇と、四か所の様子を見てこよう"),
-                ("ヒューズ", "ええ。見えたことを、順に記録していきましょう"),
+                ("ジャック", "フジさんの花壇を仕上げて、周りの四か所も見てこよう。"),
+                ("ヒューズ", "うん。変わってない所も、よく見ておこうね。"),
             )
 
     def complete_office_field_task(self) -> bool:
@@ -2797,6 +2797,16 @@ class DriftWithMeApp(
                     self.update_camera_controller(elapsed)
                     return
             elif interaction is not None and interaction.kind == "inspect":
+                if isinstance(getattr(self, "field_conversation", None), CollectibleSaveRetry):
+                    if self.key_pressed("KEY_X") or self.mouse_pressed_in(self.site_cancel_rect()):
+                        self.process_events(self.model.cancel_interaction())
+                        self.camera_controller.cancel_focus()
+                    elif pyxel.btnp(pyxel.KEY_RETURN) or self.mouse_pressed_in(
+                        self.collectible_retry_rect()
+                    ):
+                        self.advance_field_conversation()
+                    self.update_camera_controller(elapsed)
+                    return
                 if getattr(self, "field_conversation", None) is not None:
                     if self.field_conversation.target_id in (
                         set(SITE_FACTS) | W4_TARGETS | JULY_TARGETS | {KEY_ID}
@@ -6381,6 +6391,9 @@ class DriftWithMeApp(
         )
 
     def draw_inspect_panel(self, interaction) -> None:
+        if isinstance(getattr(self, "field_conversation", None), CollectibleSaveRetry):
+            self.draw_collectible_save_retry()
+            return
         if getattr(self, "field_conversation", None) is not None:
             self.draw_field_conversation()
             return

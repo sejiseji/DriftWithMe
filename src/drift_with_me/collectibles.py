@@ -5,6 +5,12 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 
+from drift_with_me.field_visit import FieldConversation
+
+
+class CollectibleSaveRetry(FieldConversation):
+    """Keep the inspection open for retry without adding dialogue."""
+
 
 @dataclass(frozen=True)
 class Collectible:
@@ -250,8 +256,6 @@ class CollectibleMixin:
         return True
 
     def begin_collectible_conversation(self, target_id):
-        from drift_with_me.field_visit import FieldConversation
-
         if not target_id.startswith(PREFIX) or target_id[len(PREFIX) :] not in BY_ID:
             return False
         item = BY_ID[target_id[len(PREFIX) :]]
@@ -261,8 +265,6 @@ class CollectibleMixin:
         return True
 
     def advance_collectible_conversation(self):
-        from drift_with_me.field_visit import FieldConversation
-
         c = self.field_conversation
         if c.index + 1 < len(c.lines):
             c.index += 1
@@ -271,10 +273,23 @@ class CollectibleMixin:
             self.field_conversation = None
             self.camera_controller.cancel_focus()
         else:
-            self.field_conversation = FieldConversation(
-                c.target_id, (("ジャック", "保存できません。もう一度お試しください。"),)
+            self.field_conversation = CollectibleSaveRetry(
+                c.target_id, c.lines, c.index, c.target_speaker
             )
         return True
+
+    def collectible_retry_rect(self):
+        return self.office_rect(338, 202, 114, 20)
+
+    def draw_collectible_save_retry(self):
+        self.draw_panel_frame(self.office_rect(40, 126, 432, 100), fill=0, inner=8)
+        self.draw_office_wrapped_lines(
+            self.office_rect(52, 146, 408, 48),
+            ("保存できませんでした。もう一度お試しください。",),
+            7,
+        )
+        self.draw_office_text_in_rect(self.site_cancel_rect(), "やめる", 13)
+        self.draw_office_text_in_rect(self.collectible_retry_rect(), "もう一度 →", 10)
 
     def draw_collectible_notice(self):
         from drift_with_me.app import AppScreen

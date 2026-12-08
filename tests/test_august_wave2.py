@@ -189,3 +189,94 @@ def test_sighting_claim_and_dialogue_completion_rollback_on_write_failure():
     assert app.office.august_progress.pending_sighting == "northwest"
     assert app.office.august_progress.sighting_index == 1
     assert not app.office.august_progress.sites
+
+
+def enter_august_report(app):
+    assert app.return_august()
+    app.field_transition = None
+    app.screen = AppScreen.OFFICE
+    assert app.office_story_report_active()
+    report, index = app.office_story_report()
+    assert index == 0
+    return report
+
+
+def test_august_week1_report_states_sightings_not_population_trends():
+    app, _ = august_app()
+    dispatch(app)
+    for site in sorted(SITES):
+        sight(app, site)
+
+    assert enter_august_report(app)[0] == (
+        "ジャック",
+        "幼体は三か所にいました。南東ではウニもウミウシも見ました。",
+    )
+
+
+@pytest.mark.parametrize("use_assist", [False, True])
+def test_august_week2_report_is_valid_with_or_without_fuji_assist(use_assist):
+    app, _ = august_app()
+    dispatch(app)
+    for site in sorted(SITES):
+        sight(app, site)
+    report_and_next(app)
+    dispatch(app)
+    field = app.ensure_swarm_field()
+
+    for site in sorted(SITES):
+        field.cooldown = 0
+        assert field.start(site, app.camera(), [])
+        battle = field.battle
+        assisted = False
+        attempted_miss = False
+        for _ in range(2000):
+            press = battle.phase in {"approach", "finish_wait"}
+            if battle.phase == "approach":
+                if use_assist and not attempted_miss:
+                    battle.progress = 0
+                    attempted_miss = True
+                else:
+                    battle.progress = battle.settings.target
+            field.step(InputIntent(action_pressed=press), app.camera(), 0.02, [])
+            assisted |= battle.phase == "assist"
+            if field.battle is None:
+                break
+        assert site in field.cleared
+        assert assisted is use_assist
+
+    app.sync_august_swarm_sites()
+    assert enter_august_report(app)[0] == (
+        "ジャック",
+        "三か所とも群れを追い払いました。先週、幼体を見た辺りです。",
+    )
+
+
+def test_august_week3_briefing_and_report_follow_rain_and_the_same_sites():
+    from drift_with_me.august_scenery import environment
+
+    app, _ = august_app()
+    dispatch(app)
+    for site in sorted(SITES):
+        sight(app, site)
+    report_and_next(app)
+    dispatch(app)
+    week2_field = app.ensure_swarm_field()
+    for site in sorted(SITES):
+        assert app.record_august_site(site, "swarm")
+    report_and_next(app)
+    assert app.work_week == WorkWeek(8, 3)
+    assert app.office.current_case.questions[0].visitor_reply == (
+        "うむ。雨でも、先週と同じ所に出とるか見てきてくれ。"
+    )
+    dispatch(app)
+    week3_field = app.ensure_swarm_field()
+    assert environment(app) == (True, False)
+    for key in ("sites", "compositions"):
+        assert week3_field.config[key] == week2_field.config[key]
+    for site in sorted(SITES):
+        assert app.record_august_site(site, "swarm")
+
+    assert enter_august_report(app) == (
+        ("ジャック", "雨でも、三か所とも群れが出ていました。全部、追い払いました。"),
+        ("エトウ", "雨でも出よったか。薬剤の影響が残っとるかもしれんが、それだけでは分からんな。"),
+    )

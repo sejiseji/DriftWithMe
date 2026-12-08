@@ -58,7 +58,7 @@ class FieldProgress:
         lines.append("異音の原因は、まだ確認できていません。")
         if self.interrupted and not self.dealt_target_ids:
             facts.append("visit_interrupted")
-            lines.append("危険があり、確認を途中で切り上げました。")
+            lines.append("これ以上は危ないと思って、引き返しました。")
         return code, tuple(facts), tuple(lines)
 
 
@@ -82,17 +82,17 @@ def observation_conversation(
     if target_id == "tap_stopped":
         lines = [
             ("ジャック", "蛇口を開けても、水が出ないね。"),
-            ("ヒューズ", "供給が止まっているのね。この状態は記録しておきましょう。"),
+            ("ヒューズ", "水は止まってる。無理にひねらなくていいよ。"),
         ]
         if "sound" in asked:
             lines += [
                 ("ジャック", "ラメルさんの言ってた低い音は、今は聞こえないな。"),
-                ("ヒューズ", "ええ。水が止まっていることと、音の原因は分けて考えたいわ。"),
+                ("ヒューズ", "この蛇口かどうかは、まだ分からないね。"),
             ]
         elif "damage" in asked:
             lines += [
                 ("ジャック", "被害は分からないって言ってたね。奥の管までは見えないな。"),
-                ("ヒューズ", "ここで確かめられたところだけ、残しておきましょう。"),
+                ("ヒューズ", "奥は見えないね。管には触らずにおこう。"),
             ]
         return tuple(lines)
     if target_id == "maintenance_unit":
@@ -103,13 +103,13 @@ def observation_conversation(
         if "sound" in asked:
             lines += [
                 ("ジャック", "この動きだけで、あの音の原因とは決められないね。"),
-                ("ヒューズ", "そうね。動きと測定の様子を、まず記録しましょう。"),
+                ("ヒューズ", "私には、いつもの測定に見えるな。"),
             ]
         return tuple(lines)
     if target_id == "observation_post":
         lines = [
             ("ジャック", "柱はちゃんと立ってる。ここから周りを見ておこう。"),
-            ("ヒューズ", "足元にも気をつけてね。近くの様子から確かめましょう。"),
+            ("ヒューズ", "水ぎわも見てみようか。"),
         ]
         if "frequency" in asked and is_day:
             lines += [
@@ -117,7 +117,7 @@ def observation_conversation(
                     "ジャック",
                     "夜に聞こえるって言ってたね。昼間に静かでも、片づいたとは言えないか。",
                 ),
-                ("ヒューズ", "ええ。今見えたことと、夜の話は分けておきましょう。"),
+                ("ヒューズ", "うん。夜しか分からないこともあるね。"),
             ]
         return tuple(lines)
     return ()

@@ -92,6 +92,15 @@ def test_both_orders_finish_and_report_once(checks_first):
     assert app.week_transition.target == WorkWeek(7, 2)
 
 
+def test_water_dialogue_gives_next_action_without_replaying_on_revisit():
+    app = july_app()
+    p = app.office.july_progress
+    assert p.lines_for(WATER_ID)[1] == ("ヒューズ", "うん。ここはそっとしとこうね。")
+    read(app, WATER_ID)
+    assert p.water_checked
+    assert len(p.lines_for(WATER_ID)) == 1
+
+
 def test_partial_return_reentry_no_respawn_or_duplicate_gift():
     app = july_app()
     app.model.enemies[0].state = "DEFEATED"

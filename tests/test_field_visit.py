@@ -193,7 +193,7 @@ def test_three_no_input_failures_return_as_interrupted_without_success_claims():
     result = app.office.current_session.field_result
     assert result.result_code == "INTERRUPTED"
     assert "anomaly_dealt_with" not in result.discovered_fact_ids
-    assert any("切り上げ" in text for text in result.report_lines)
+    assert any("引き返しました" in text for text in result.report_lines)
     assert not any("被害なし" in text or "対処でき" in text for text in result.report_lines)
 
 
@@ -269,7 +269,7 @@ def test_lamel_uses_authored_return_with_real_reports_and_preserves_interruption
         assert tuple(tail[2:-2]) == reports[code]
         if code == "INTERRUPTED":
             assert tail[0] == "お待たせしました。浅瀬で分かったことをお伝えしますね。"
-            assert sum("危険" in line for line in tail) == 1
+            assert sum("危ない" in line or "危険" in line for line in tail) == 1
             assert reports[code][-2] == "異音の原因は、まだ確認できていません。"
         else:
             assert tail[:2] == ["現地を見てきました。結果をお伝えしますね。", "お願いします。"]

@@ -118,10 +118,10 @@ def test_result_dialogue_does_not_turn_observation_into_success(kind):
     before = deepcopy(p)
     text = "".join(line for _, line in travel_lines("back", p))
     assert len(travel_lines("back", p)) == 2 and p == before
-    assert ("対処できた" in text) == (kind == "dealt")
+    assert ("あいつは止めた" in text) == (kind == "dealt")
     assert "勇者" not in text
     retreat = "".join(line for _, line in travel_lines("back", FieldProgress(), interrupted=True))
-    assert "来た道を戻りましょう" in retreat
+    assert "来た道なら、足元も分かるね" in retreat
     assert "危なくて" not in retreat
 
 

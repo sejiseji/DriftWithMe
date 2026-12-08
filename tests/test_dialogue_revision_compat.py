@@ -46,6 +46,11 @@ def test_shared_questions_keep_their_approved_case_and_week_variants():
     office = load_week_office(WorkWeek(7, 2))
     assert office.cases[0].questions[0].jack_text == "はい。詳しく伺ってもよろしいですか。"
     assert office.cases[1].questions[0].jack_text == "それは何よりです。今日はどうされましたか？"
-    for week, phrase in ((1, "小さいのも"), (2, "群れの様子"), (3, "無理せず"), (4, "回る順")):
+    for week, phrase in (
+        (1, "小さいのも"),
+        (2, "後ろに回られる"),
+        (3, "先週と同じ所"),
+        (4, "素通り"),
+    ):
         office = load_week_office(WorkWeek(8, week))
         assert phrase in office.cases[0].questions[0].visitor_reply

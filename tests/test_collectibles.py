@@ -2,11 +2,18 @@
 
 from collections import deque
 from copy import deepcopy
+from types import SimpleNamespace
 
 import pytest
 
 from drift_with_me.app import AppScreen
-from drift_with_me.collectibles import BY_ID, CATALOG, PREFIX, owned_collectibles
+from drift_with_me.collectibles import (
+    BY_ID,
+    CATALOG,
+    PREFIX,
+    CollectibleSaveRetry,
+    owned_collectibles,
+)
 from drift_with_me.collection_room import layer_position, room_config, visible_layers
 from drift_with_me.save_state import ProgressStore, decode, encode, snapshot
 from drift_with_me.week_cycle import WorkWeek
@@ -75,6 +82,54 @@ def test_failed_save_and_cancel_do_not_grant_or_remove_sparkle():
     assert not app.claim_collectible(item.id)
     assert item.id not in owned_collectibles(app)
     assert app.world.object_by_id(PREFIX + item.id)
+
+
+@pytest.mark.parametrize("retry", (True, False), ids=("retry", "cancel"))
+def test_save_retry_is_neutral_and_keeps_touch_retry_or_cancel(retry):
+    item = BY_ID["herb_fine"]
+    target_id = PREFIX + item.id
+    app, _ = week_app(item)
+    inspect(app, target_id)
+    assert app.advance_field_conversation()
+    original_write = app.progress_store.write
+    writes = []
+
+    def fail_write(payload):
+        writes.append(payload)
+        return False
+
+    app.progress_store.write = fail_write
+    assert app.advance_field_conversation()
+    assert len(writes) == 1
+    assert isinstance(app.field_conversation, CollectibleSaveRetry)
+    assert app.active_field_dialogue() is None  # No character or reveal audio.
+    assert app.model.interaction.object_id == target_id
+    assert item.id not in owned_collectibles(app)
+    assert app.world.object_by_id(target_id)
+    assert app.last_checkpoint is None
+    labels = []
+    app.draw_panel_frame = lambda *args, **kwargs: None
+    app.draw_office_wrapped_lines = lambda rect, lines, color: labels.extend(lines)
+    app.draw_office_text_in_rect = lambda rect, text, color: labels.append(text)
+    app.draw_inspect_panel(app.model.interaction)
+    assert labels == ["保存できませんでした。もう一度お試しください。", "やめる", "もう一度 →"]
+    app.pyxel = SimpleNamespace(KEY_ESCAPE=1, KEY_RETURN=2, KEY_X=3, btnp=lambda key: False)
+    app.handle_debug_camera_shortcuts = lambda: None
+    app.update_camera_controller = lambda elapsed: None
+    tapped = app.collectible_retry_rect() if retry else app.site_cancel_rect()
+    app.mouse_pressed_in = lambda rect: rect.contains(tapped.x + 2, tapped.y + 2)
+    app.update_play_screen(0.01)
+    assert len(writes) == (2 if retry else 1)
+    if retry:
+        assert isinstance(app.field_conversation, CollectibleSaveRetry)
+        assert item.id not in owned_collectibles(app)
+        app.progress_store.write = original_write
+        app.update_play_screen(0.01)
+        assert item.id in app.progress_store.load()[2].collectibles
+    else:
+        assert item.id not in owned_collectibles(app)
+        assert app.world.object_by_id(target_id)
+    assert app.field_conversation is None and app.model.interaction is None
 
 
 def test_debug_second_guard_and_wrong_week_protect_normal_store():

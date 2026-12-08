@@ -71,6 +71,34 @@ def test_handoff_is_atomic_once_and_old_inventory_and_reward_history_survive():
     assert week == WorkWeek(7, 4) and offices[week].week4_progress.handoff_received
 
 
+@pytest.mark.parametrize(
+    "older_line",
+    [
+        "構造や影響、置いた人はまだ分かっていません。調べていただきたいです",
+        "どういう造りで、何に影響するのか。置いた人も分かっていません。調査をお願いします。",
+    ],
+)
+def test_handoff_question_preserves_the_counter_cursor_for_older_dialogues(older_line):
+    from drift_with_me.save_state import office_snapshot, restore_counter
+
+    app, _ = app4()
+    office = app.office
+    drain(office)
+    assert office.ask_question("request")
+    drain(office)
+    raw = office_snapshot(office)["counter"]
+    question = office.current_case.questions[0]
+    current_line = (
+        "誰が置いたのか、まだ分かりません。葉の変色と関係があるか、先生に調べていただけますか？"
+    )
+    assert question.jack_text == current_line
+    assert "小さい二つと大きい一つを見比べます" in question.visitor_reply
+    row = next(line for line in raw["lines"] if line[1] == current_line)
+    row[1] = older_line
+    restore_counter(office, raw)
+    assert any(line.text == current_line for line in office.current_session.dialogue)
+
+
 def test_handoff_save_failure_rolls_back_both_offices():
     app, storage = app4()
     close_case(app)

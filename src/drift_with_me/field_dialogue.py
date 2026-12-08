@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from drift_with_me.collectibles import CollectibleSaveRetry
 from drift_with_me.dialogue_voice import voice_for_speaker
 from drift_with_me.field_visit import FieldConversation
 
@@ -67,6 +68,8 @@ class FieldDialogueMixin:
             return None
         for name in ("patrol_dialogue", "first_sight_conversation", "field_conversation"):
             conversation = getattr(self, name, None)
+            if isinstance(conversation, CollectibleSaveRetry):
+                return None
             if conversation is not None:
                 return name, conversation
         week = getattr(self, "work_week", None)

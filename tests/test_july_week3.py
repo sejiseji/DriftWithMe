@@ -110,7 +110,7 @@ def test_device_dialogue_follows_either_exploration_order_and_survives_resume(fi
         assert app.update_july_week3(seconds)
 
     assert app.begin_week3_target(PARENT)
-    assert "白い枠は同じだ" in app.week3_dialogue.lines[0][1]
+    assert "さっきのと同じ白い枠だ" in app.week3_dialogue.lines[0][1]
     while app.week3_dialogue:
         assert app.advance_week3_dialogue()
 
@@ -123,6 +123,39 @@ def test_device_dialogue_follows_either_exploration_order_and_survives_resume(fi
     app.week3_dialogue = None
     app.update_july_week3(0)
     assert app.week3_dialogue.lines == lines and app.week3_dialogue.index == 1
+
+
+@pytest.mark.parametrize(
+    ("found_count", "recovered_count", "fuse_fragment"),
+    [
+        (0, 0, "周りにほかの装置がないか"),
+        (1, 0, "見つけた小さい装置を"),
+        (1, 1, "小さい装置がほかにもあれば"),
+        (2, 0, "小さい方が残ってるわ"),
+        (2, 1, "小さい方が残ってるわ"),
+        (2, 2, "リングのロックを外して"),
+    ],
+)
+def test_parent_dialogue_uses_discovery_and_recovery_as_distinct_facts(
+    found_count, recovered_count, fuse_fragment
+):
+    app, _ = app3()
+    progress = app.office.week3_progress
+    progress.found = set(tuple(SMALL)[:found_count])
+    progress.recovered = set(tuple(SMALL)[:recovered_count])
+    assert app.begin_week3_target(PARENT)
+    assert len(app.week3_dialogue.lines) == 2
+    assert fuse_fragment in app.week3_dialogue.lines[1][1]
+    assert app.advance_week3_dialogue()
+    before = app.week3_dialogue.lines
+    app.office.week3_progress = decode(encode(snapshot(app)))[1][WorkWeek(7, 3)].week3_progress
+    app.week3_dialogue = None
+    assert app.update_july_week3(0)
+    assert app.week3_dialogue.lines == before and app.week3_dialogue.index == 1
+    if recovered_count < 2:
+        assert app.advance_week3_dialogue()
+        assert not app.story_ring_active
+        assert app.office.week3_progress.active_scene is None
 
 
 def test_save_failure_does_not_start_scene_or_mark_collection():
@@ -202,6 +235,11 @@ def test_story_parent_ring_clear_disconnect_collection_and_single_default_reward
     restored = decode(encode(snapshot(app)))[1][WorkWeek(7, 3)].week3_progress
     assert restored.parent_recovered and restored.rewards.sunglasses_received
     assert not app.office.complete and not app.can_begin_next_week()
+    assert app.return_week3()
+    assert app.field_transition.lines == (
+        ("ジャック", "三つとも回収できたね。接続、止めてくれてありがとう。"),
+        ("ヒューズ", "うん。ひと息ついてから帰ろうね。"),
+    )
 
 
 def test_story_exit_resets_board_keeps_help_and_never_uses_debug_namespace():
@@ -359,6 +397,10 @@ def start_report(app):
 def test_incomplete_return_keeps_field_task_and_can_resume_without_false_report():
     app, _ = app3()
     assert app.return_week3()
+    assert app.field_transition.lines == (
+        ("ジャック", "いったん戻ろうか。残りの装置は、また来たときに確かめよう。"),
+        ("ヒューズ", "うん。ひと息ついてからね。"),
+    )
     assert app.office.week3_progress.phase == "office"
     office = decode(encode(snapshot(app)))[1][WorkWeek(7, 3)]
     assert office.active_field_task is not None and not office.complete
