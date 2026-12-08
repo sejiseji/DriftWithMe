@@ -903,6 +903,7 @@ class ProgressStore:
         self.session = None
         self.message = ""
         self.available = True
+        self._retryable_write_failure = False
         self.has_record = False
         self.write_protected = False
         self.new_game_authorized = False
@@ -965,6 +966,19 @@ class ProgressStore:
             publish_save_notice(self, "failure")
         return result
 
+    def write_collectible(self, payload, *, retry=False):
+        # An explicit Retry may reopen a backend that failed a write, not one that
+        # could not be initialized. _write still validates the real on-disk record.
+        if retry and self.enabled and not self.write_protected and self._retryable_write_failure:
+            self.available = True
+            self._retryable_write_failure = False
+        previous_session = self.session
+        result = self.write(payload)
+        if not result:
+            # A failed acquisition must not appear in the session fallback either.
+            self.session = previous_session
+        return result
+
     def _write(self, payload):
         text = encode(payload)
         try:
@@ -1024,5 +1038,6 @@ class ProgressStore:
             return True
         except Exception:
             self.available = False
+            self._retryable_write_failure = True
             self.message = "保存できません。この間だけ続けられます"
             return False

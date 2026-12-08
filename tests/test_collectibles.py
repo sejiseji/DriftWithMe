@@ -15,7 +15,7 @@ from drift_with_me.collectibles import (
     owned_collectibles,
 )
 from drift_with_me.collection_room import layer_position, room_config, visible_layers
-from drift_with_me.save_state import ProgressStore, decode, encode, snapshot
+from drift_with_me.save_state import SAVE_KEY, ProgressStore, decode, encode, snapshot
 from drift_with_me.week_cycle import WorkWeek
 from test_field_visit import inspect
 from test_save_state import Storage, payload
@@ -130,6 +130,71 @@ def test_save_retry_is_neutral_and_keeps_touch_retry_or_cancel(retry):
         assert item.id not in owned_collectibles(app)
         assert app.world.object_by_id(target_id)
     assert app.field_conversation is None and app.model.interaction is None
+
+
+@pytest.mark.parametrize("action", ("retry", "cancel", "protected"))
+def test_collectible_retry_after_real_primary_storage_error(action):
+    class FailPrimaryOnce(Storage):
+        attempts = 0
+        deny_next = False
+
+        def setItem(self, key, value):
+            if key == SAVE_KEY:
+                self.attempts += 1
+                if self.deny_next:
+                    self.deny_next = False
+                    raise OSError("simulated setItem failure")
+            super().setItem(key, value)
+
+    item = BY_ID["herb_fine"]
+    target_id = PREFIX + item.id
+    app, _ = week_app(item)
+    storage = FailPrimaryOnce()
+    storage.items["other"] = "untouched"
+    app.week_debug_active = False
+    app.progress_store = store = ProgressStore(browser_storage=storage)
+    checkpoint = snapshot(app)
+    assert store.write(checkpoint)
+    before = storage.items[SAVE_KEY]
+    storage.deny_next = True
+    inspect(app, target_id)
+    assert app.advance_field_conversation()
+    assert app.advance_field_conversation()
+    assert storage.attempts == 2
+    assert storage.items[SAVE_KEY] == storage.items[SAVE_KEY + ".backup"] == before
+    assert isinstance(app.field_conversation, CollectibleSaveRetry)
+    assert app.active_field_dialogue() is None
+    assert not owned_collectibles(app) and app.world.object_by_id(target_id)
+    assert app.last_checkpoint is None
+
+    # If the underlying slot became corrupt, Retry must not overwrite it.
+    if action == "protected":
+        storage.items[SAVE_KEY] = "corrupt-primary"
+    app.pyxel = SimpleNamespace(KEY_ESCAPE=1, KEY_RETURN=2, KEY_X=3, btnp=lambda key: False)
+    app.handle_debug_camera_shortcuts = lambda: None
+    app.update_camera_controller = lambda elapsed: None
+    tapped = app.site_cancel_rect() if action == "cancel" else app.collectible_retry_rect()
+    app.mouse_pressed_in = lambda rect: rect.contains(tapped.x + 2, tapped.y + 2)
+    app.update_play_screen(0.01)
+    if action == "retry":
+        assert storage.attempts == 3
+        assert ProgressStore(browser_storage=storage).load()[2].collectibles == {item.id}
+        assert decode(storage.items[SAVE_KEY])[2].collectibles == {item.id}
+        assert app.field_conversation is None and app.model.interaction is None
+        assert not any(obj.id == target_id for obj in app.world.objects)
+    elif action == "cancel":
+        assert storage.attempts == 2 and storage.items[SAVE_KEY] == before
+        assert app.field_conversation is None and app.model.interaction is None
+        assert not store.load()[2].collectibles
+        assert not ProgressStore(browser_storage=storage).load()[2].collectibles
+        assert app.world.object_by_id(target_id)
+    else:
+        assert store.write_protected and storage.attempts == 2
+        assert storage.items[SAVE_KEY] == "corrupt-primary"
+        assert isinstance(app.field_conversation, CollectibleSaveRetry)
+        assert not owned_collectibles(app)
+    assert storage.items[SAVE_KEY + ".backup"] == before
+    assert storage.items["other"] == "untouched"
 
 
 def test_debug_second_guard_and_wrong_week_protect_normal_store():

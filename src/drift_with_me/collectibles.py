@@ -198,9 +198,9 @@ class CollectibleMixin:
         self.world.east_site_access_ready = access
         self.model.world = self.world
 
-    def claim_collectible(self, ident, *, source="map"):
+    def claim_collectible(self, ident, *, source="map", retry=False):
         from drift_with_me.app import AppScreen
-        from drift_with_me.save_state import snapshot
+        from drift_with_me.save_state import ProgressStore, snapshot
 
         item = BY_ID.get(ident)
         if item is None or self.screen != AppScreen.PLAY:
@@ -236,7 +236,13 @@ class CollectibleMixin:
         wrong_debug_store = getattr(self, "week_debug_active", False) and not isinstance(
             store, TemporaryProgressStore
         )
-        if store is None or wrong_debug_store or not store.write(payload):
+        saved = False
+        if store is not None and not wrong_debug_store:
+            if isinstance(store, ProgressStore):
+                saved = store.write_collectible(payload, retry=retry)
+            else:
+                saved = store.write(payload)
+        if not saved:
             self.east_site_progress.collectibles = before
             return False
         self.last_checkpoint = payload
@@ -268,7 +274,9 @@ class CollectibleMixin:
         c = self.field_conversation
         if c.index + 1 < len(c.lines):
             c.index += 1
-        elif self.claim_collectible(c.target_id[len(PREFIX) :]):
+        elif self.claim_collectible(
+            c.target_id[len(PREFIX) :], retry=isinstance(c, CollectibleSaveRetry)
+        ):
             self.process_events(self.model.complete_interaction())
             self.field_conversation = None
             self.camera_controller.cancel_focus()
