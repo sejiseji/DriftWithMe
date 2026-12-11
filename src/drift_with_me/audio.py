@@ -25,6 +25,8 @@ class AudioEventDef:
 
 
 SE_CHANNEL = 3  # Also the fourth music voice on the pause screen.
+FOREST_CHEER_SLOT = 25
+FOREST_CHEER_SHAPE = ("g3c4e4g4e4", "tptpt", "22321", "nvnvf", 5)
 
 
 SOUND_SHAPES = {
@@ -90,6 +92,7 @@ class AudioEngine:
             pyxel_module.sounds[VOICE_SLOTS[key]].set(*shape)
         for key, shape in OFFICE_SOUND_SHAPES.items():
             pyxel_module.sounds[OFFICE_SOUND_SLOTS[key]].set(*shape)
+        pyxel_module.sounds[FOREST_CHEER_SLOT].set(*FOREST_CHEER_SHAPE)
         self.music.setup(pyxel_module)
 
     def _se_gain(self, factor: float) -> None:
@@ -174,6 +177,7 @@ class AudioEngine:
         ):
             return
         selected: dict[int, tuple[int, int, AudioEventDef]] = {}
+        forest_cheer = False
         for event in events:
             if (
                 event.kind == "interaction_started"
@@ -191,7 +195,12 @@ class AudioEngine:
             self._processed_event_ids.add(event.event_id)
             definition = self.defs[event.kind]
             if self.music.enabled and definition.sound_key == "combat_victory":
-                continue  # The phrase starts after the burst, not at the earlier victory cue.
+                forest_cheer |= event.payload.get("combat_outcome") in {
+                    "capture",
+                    "defeat",
+                    "deflect",
+                }
+                continue  # The music phrase starts after the burst.
             previous = selected.get(definition.channel)
             candidate = (definition.priority, event.event_id, definition)
             if previous is None or candidate > previous:
@@ -210,6 +219,11 @@ class AudioEngine:
                 continue
             self._play_effect(self._sound_slots[definition.sound_key])
             self._active_priority = definition.priority
+
+        if forest_cheer and not selected and self._pyxel.play_pos(SE_CHANNEL) is None:
+            self._se_gain(0.6)
+            self._pyxel.play(SE_CHANNEL, FOREST_CHEER_SLOT)
+            self._active_priority = 0
 
     def play_dialogue_reveal(self, page, start: int, end: int, elapsed: float) -> None:
         self._dialogue_cooldown = max(0.0, self._dialogue_cooldown - max(0.0, elapsed))

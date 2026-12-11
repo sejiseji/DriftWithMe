@@ -5563,6 +5563,11 @@ class DriftWithMeApp(
             and self.camera_stop_eligible()
             and wind_life.normal_context(self)
         )
+        music = getattr(getattr(self, "audio", None), "music", None)
+        beat_phase = getattr(music, "battle_beat_phase", None)
+        self.renderer.forest_beat_phase = (
+            beat_phase(self.model.combat_session) if beat_phase is not None else None
+        )
         self.renderer.wind_life_context = wind_life.normal_context(self)
         self.renderer.draw_scene(
             self.model,

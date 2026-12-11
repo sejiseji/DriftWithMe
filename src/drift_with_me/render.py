@@ -21,6 +21,7 @@ from drift_with_me.east_site import SITE_FACTS
 from drift_with_me.east_site_render import draw_east_site_ground
 from drift_with_me.effects import EffectSystem, EnemySnapshot, ReactiveEnvironmentState
 from drift_with_me.flowerbed import draw_flowerbed_ground, flowerbed_draw_commands
+from drift_with_me.forest_spectators import draw_commands as forest_spectator_commands
 from drift_with_me.garden_props_preview import garden_preview_draw_commands
 from drift_with_me.grass_sway import bend_angle, rotate_tip, sample_gust
 from drift_with_me.hex_assets import (
@@ -53,6 +54,12 @@ from drift_with_me.math3d import (
 from drift_with_me.model import GameModel
 from drift_with_me.northeast_park import draw_park_ground, park_draw_commands, park_ground_covers
 from drift_with_me.nudibranch_preview import preview_attack_direction, preview_draw_commands
+from drift_with_me.octopus_parry import (
+    BASE_RISE_START,
+    arm_pose,
+    draw_arm,
+    opening_rise_start,
+)
 from drift_with_me.pixel_font import draw_pixel_text, pixel_text_size
 from drift_with_me.week3 import KEY_ID
 from drift_with_me.world import (
@@ -744,6 +751,13 @@ class Renderer:
                     ),
                 )
             )
+        if combat_isolated:
+            commands.extend(
+                forest_spectator_commands(self, model, camera, combat_background_screen_rect)
+            )
+        arm = self.octopus_parry_command(model, camera, player_presentation)
+        if arm is not None:
+            commands.append(arm)
         swarm = getattr(model, "swarm_presentation", None)
         if swarm is not None:
             commands.extend(swarm.draw_commands(self, model, camera))
@@ -823,6 +837,66 @@ class Renderer:
         ):
             return True
         return command_depth >= depth_floor - 1e-6
+
+    def octopus_parry_command(
+        self, model: GameModel, camera: CameraState, player: ActorPresentation
+    ) -> DrawCommand | None:
+        session = model.combat_session
+        if (
+            session is None
+            or session.phase not in {"PARRY_TIMING", "PARRY_RESOLVE"}
+            or getattr(model, "swarm_presentation", None) is not None
+        ):
+            return None
+        enemy = model.enemy_by_id(session.enemy_id)
+        if (
+            enemy is None
+            or enemy.kind not in {"normal", "abnormal"}
+            or getattr(enemy, "species", "urchin") not in {"urchin", "electric_nudibranch"}
+        ):
+            return None
+        rise_start = BASE_RISE_START
+        if is_nudibranch(enemy) and enemy.kind == "abnormal":
+            # The incoming zigzag already occupies the ground; do not mask its warning.
+            rise_start = 1.0
+        elif session.opening_visual_cue:
+            rise_start = opening_rise_start(
+                session.marker_positions,
+                model.combat_parry_hit_radius_normalized(session),
+            )
+        pose = arm_pose(
+            session.phase,
+            model.combat_timing_slider_position(session) or 0.0,
+            session.phase_elapsed_sec,
+            session.result,
+            rise_start,
+        )
+        if pose is None:
+            return None
+        anchor = self.combat_actor_anchor_ground(model, camera, "enemy")
+        if anchor is None:
+            return None
+        # Root stays where it emerged; the tip follows the incoming actor.
+        root = camera.project(
+            Vec3(_lerp(player.x, anchor[0], 0.23), 0.0, _lerp(player.z, anchor[1], 0.23))
+        )
+        target_actor = self.enemy_actor_presentation(model, enemy, camera)
+        contact = camera.project(Vec3(target_actor.x, 7.0, target_actor.z))
+        if root is None or contact is None:
+            return None
+        scale = camera.viewport_height / 236.0
+        # Never stretch across the scene if a moving projection puts the target out of reach.
+        if abs(contact.x - root.x) > 104 * scale or abs(contact.y - root.y) > 66 * scale:
+            return None
+        return DrawCommand(
+            depth=root.depth,
+            layer_bias=-1,
+            stable_id="octopus_parry",
+            draw=lambda: draw_arm(
+                self.pyxel, (root.x, root.y), (contact.x, contact.y), scale, pose
+            ),
+            atmosphere_strength=0.0,
+        )
 
     def player_actor_presentation(self, model: GameModel, camera: CameraState) -> ActorPresentation:
         session = model.combat_session

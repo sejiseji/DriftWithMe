@@ -110,3 +110,15 @@ def test_large_step_crossing_once_and_swarm_entry_clock():
     for _ in range(60):
         field.step(InputIntent(), camera, 1 / 60, events)
     assert sum(e.kind == "combat_position_settle_started" for e in events) == 1
+
+
+def test_forest_cheer_is_quiet_fallback_without_retrigger_or_channel_steal():
+    from drift_with_me.audio import FOREST_CHEER_SLOT
+
+    audio, state = engine()
+    audio.play_events([event(1, "combat_victory_cue_started", combat_outcome="defeat")])
+    assert state.played == [(SE_CHANNEL, FOREST_CHEER_SLOT)]
+    audio.play_events([event(1, "combat_victory_cue_started", combat_outcome="defeat")])
+    state.busy = True
+    audio.play_events([event(2, "combat_victory_cue_started", combat_outcome="capture")])
+    assert state.played == [(SE_CHANNEL, FOREST_CHEER_SLOT)]

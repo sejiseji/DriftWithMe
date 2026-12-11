@@ -123,6 +123,8 @@ class CombatSession:
     zap_used: bool = False
     victory_actor: str | None = None
     opening_visual_cue: bool = False
+    spectator_capture_at_sec: float | None = None
+    spectator_voice_variant: int = 0
 
 
 @dataclass
@@ -2874,6 +2876,7 @@ class GameModel:
         cost = self.combat_bubble_water_cost()
         self.water = clamp_resource(self.water - cost, self.water_max)
         session.bubble_used = True
+        session.spectator_capture_at_sec = session.elapsed_sec
         self.face_actor_toward(enemy.x, enemy.z)
         self.debug.bubbles_fired += 1
         events.append(
@@ -3110,6 +3113,7 @@ class GameModel:
         self.combat_session = CombatSession(
             enemy_id=enemy.id,
             opening_visual_cue=opening_visual_cue,
+            spectator_voice_variant=self.debug.player_contacts % 2,
             snapshot=snapshot,
             player_return_x=player_return_x,
             player_return_z=player_return_z,

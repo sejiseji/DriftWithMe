@@ -166,6 +166,22 @@ class MusicController:
     def blocks_sound_effects(self) -> bool:
         return self.pause_active or self.resume_silence > 0.0
 
+    def battle_beat_phase(self, session: object) -> float | None:
+        """Read the live battle track, including musical re-anchors and loop wraps."""
+        if (
+            session is None
+            or self.track != "battle"
+            or self.battle is not session
+            or not self.output_running
+            or self.blocks_sound_effects
+        ):
+            return None
+        native = self.pyxel.play_pos(MUSIC_CHANNELS[0])
+        if native is None:
+            return None
+        seconds_per_beat = self.scores["battle"]["parts"][0]["speed"] / 60
+        return (float(native[1]) / seconds_per_beat) % 1.0
+
     def stop_output(self) -> None:
         self._stop_pause_output()
         if self.pyxel is not None and self.output_running:

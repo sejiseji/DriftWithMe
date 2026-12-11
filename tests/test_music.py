@@ -149,3 +149,25 @@ def test_lifecycle_guards_and_context_policies():
     assert context_for(app).anchor_target == pytest.approx(1.26)
     battle.phase = "victory"
     assert context_for(app).victory
+
+
+def test_forest_reads_actual_music_phase_for_current_audible_battle():
+    m, p = setup()
+    battle = object()
+    ctx = MusicContext(True, battle=battle, phase="PARRY_TIMING", anchor_target=0.595)
+    update(m, ctx)
+    assert m.battle_beat_phase(battle) is None  # Browser/audio is not playing yet.
+    p.position = (0, BATTLE_QUARTER_SEC * 0.25)
+    assert m.battle_beat_phase(battle) == pytest.approx(0.25)
+    p.position = (0, BATTLE_QUARTER_SEC * 9.5)
+    assert m.battle_beat_phase(battle) == pytest.approx(0.5)
+    assert m.battle_beat_phase(object()) is None
+    update(m, ctx, muted=True)
+    assert m.battle_beat_phase(battle) is None
+    update(m, ctx)
+    update(m, MusicContext(True, paused=True, pause_menu=True))
+    assert m.battle_beat_phase(battle) is None
+    m.reset()
+    update(m, MusicContext(True, battle=battle, victory=True))
+    assert m.track == "fanfare"
+    assert m.battle_beat_phase(battle) is None
