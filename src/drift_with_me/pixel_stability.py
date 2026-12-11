@@ -49,25 +49,36 @@ class StableNearest:
         self.fallbacks = 0
 
     def axis(self, key, scale, start, end, anchor):
-        old_scale, old = self.maps.get(key, (scale, {}))
+        old_scale, old_start, old_anchor, old = self.maps.get(key, (scale, start, anchor, ()))
+        if (
+            scale == old_scale
+            and start == old_start
+            and anchor == old_anchor
+            and len(old) == end - start
+        ):
+            # The retained indices are already within the same dead band.
+            self.maps.move_to_end(key)
+            return old
         if abs(scale - old_scale) > max(0.03, old_scale * 0.2):
-            old = {}
-        values = {}
+            old = ()
+        values = []
+        band = HYSTERESIS_PX / scale
+        old_length = len(old)
         for j in range(start, end):
             u = anchor + (j + 0.5) / scale
             v = math.floor(u)
-            previous = old.get(j)
-            if (
-                previous is not None
-                and previous - HYSTERESIS_PX / scale <= u < previous + 1 + HYSTERESIS_PX / scale
-            ):
-                v = previous
-            values[j] = v
-        self.maps[key] = (scale, values)
+            offset = j - old_start
+            if 0 <= offset < old_length:
+                previous = old[offset]
+                if previous - band <= u < previous + 1 + band:
+                    v = previous
+            values.append(v)
+        result = tuple(values)
+        self.maps[key] = (scale, start, anchor, result)
         self.maps.move_to_end(key)
         while len(self.maps) > 128:
             self.maps.popitem(last=False)
-        return tuple(values.values())
+        return result
 
     def draw(self, pyxel, frame, definition, p, instance="isolated"):
         w, h = frame.width, frame.height

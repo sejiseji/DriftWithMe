@@ -160,3 +160,37 @@ def test_offscreen_skips_raster_build_but_preserves_axis_history_and_reentry():
     before = r.culled_draws
     assert r.draw(px, frame, definition, replace(place(scale=1), anchor_x=-1))
     assert r.culled_draws == before  # A negative anchor with visible pixels is retained.
+
+
+def test_axis_history_matches_reference_when_scaling_clipping_and_repeating():
+    import math
+    from random import Random
+
+    from drift_with_me.pixel_stability import HYSTERESIS_PX
+
+    random = Random(1926)
+    stable = StableNearest()
+    prior = {}
+    for sample in range(1400):
+        if sample % 3 == 0:
+            key = (sample % 31, "y")
+            scale = random.choice([0.65, 0.9, 1.0, 1.01, 1.2, 1.4])
+            anchor = random.choice([12.5, 15.0])
+            start = math.floor(-anchor * scale) - random.randrange(3)
+            end = math.ceil((32 - anchor) * scale) + random.randrange(3)
+        old_scale, old = prior.get(key, (scale, {}))
+        if abs(scale - old_scale) > max(0.03, old_scale * 0.2):
+            old = {}
+        expected = {}
+        for j in range(start, end):
+            u = anchor + (j + 0.5) / scale
+            v = math.floor(u)
+            previous = old.get(j)
+            if (
+                previous is not None
+                and previous - HYSTERESIS_PX / scale <= u < previous + 1 + HYSTERESIS_PX / scale
+            ):
+                v = previous
+            expected[j] = v
+        prior[key] = scale, expected
+        assert stable.axis(key, scale, start, end, anchor) == tuple(expected.values())

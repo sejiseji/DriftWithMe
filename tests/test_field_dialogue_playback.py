@@ -174,11 +174,14 @@ def test_reconstructed_july_story_and_august_sighting_share_stable_presentation(
     from drift_with_me.august_sightings import LINES as AUGUST_LINES
 
     site = next(iter(AUGUST_LINES))
-    app.office.august_progress = SimpleNamespace(pending_sighting=site, sighting_index=0)
+    app.office.august_progress = SimpleNamespace(
+        pending_sighting=site, sighting_index=0, sighting_cue_complete=False
+    )
     app.august_crossing = (site, 0.1)
     app.update_field_dialogue_playback(1)
     assert len(audio.played) == 1
     app.august_crossing = None
+    app.office.august_progress.sighting_cue_complete = True
     app.update_field_dialogue_playback(0.07)
     assert len(audio.played) == 2
     app.key_pressed = lambda *names: "KEY_SPACE" in names

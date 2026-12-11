@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from drift_with_me.field_transition import FieldTransition
 from drift_with_me.field_visit import FieldConversation
+from drift_with_me.flowerbed import BED_ID
 from drift_with_me.office import (
     SUPERVISOR_NAME,
     CaseState,
@@ -53,6 +54,7 @@ REPORT = (
     ),
 )
 FIELD_LINES = {
+    BED_ID: (("ジャック", "この前並べた花だ。ちゃんと根づいてくれるといいな。"),),
     "fuji": (
         (
             "フジ",
@@ -64,7 +66,7 @@ FIELD_LINES = {
             "ジャック",
             "花壇、ベンチ、園路。どれも見られたね。遊具は、計画にも現地にもない。",
         ),
-        ("ヒューズ", "花も並びはそのままね。きれいに根づくといいな。"),
+        ("ヒューズ", "花壇にも花が入ったね。きれいに根づくといいな。"),
     ),
 }
 
@@ -510,7 +512,7 @@ class JulyWeek4Mixin:
         elif last:
             if d.target_id == "fuji":
                 p.fuji_seen = True
-            else:
+            elif d.target_id == PARK:
                 p.park_seen = True
             p.dialogue_target, p.dialogue_index = None, 0
         else:

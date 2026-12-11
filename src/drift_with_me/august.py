@@ -92,6 +92,7 @@ class AugustProgress:
     report_index: int = 0
     pending_sighting: str | None = None
     sighting_index: int = 0
+    sighting_cue_complete: bool = False
 
     @property
     def ready(self):
@@ -104,15 +105,22 @@ class AugustProgress:
             "report_index": self.report_index,
             "pending_sighting": self.pending_sighting,
             "sighting_index": self.sighting_index,
+            **(
+                {"sighting_cue_complete": True}
+                if self.sighting_cue_complete and self.sighting_index == 0
+                else {}
+            ),
         }
 
     @classmethod
     def restore(cls, raw, number):
         required = {"phase", "sites", "report_index"}
-        optional = {"pending_sighting", "sighting_index"}
+        optional = {"pending_sighting", "sighting_index", "sighting_cue_complete"}
         if not isinstance(raw, dict) or not required <= set(raw) or set(raw) - required - optional:
             raise ValueError("invalid August progress")
-        p = cls(**raw)
+        # Older saves cannot distinguish an unseen crossing from an unread first
+        # line. Replay in that case; the second line proves the crossing was seen.
+        p = cls(**{"sighting_cue_complete": raw.get("sighting_index") == 1, **raw})
         if (
             type(p.phase) is not str
             or p.phase not in {"counter", "field", "office", "report", "done"}
@@ -153,6 +161,14 @@ class AugustProgress:
             and p.sighting_index != 0
         ):
             raise ValueError("invalid sighting dialogue position")
+        if (
+            type(p.sighting_cue_complete) is not bool
+            or p.sighting_cue_complete
+            and p.pending_sighting is None
+            or p.sighting_index > 0
+            and not p.sighting_cue_complete
+        ):
+            raise ValueError("invalid sighting cue state")
         return p
 
 
@@ -436,13 +452,45 @@ class AugustMixin:
             return None
         return JuvenileSighting(*crossing)
 
+    def resume_august_sighting(self):
+        from drift_with_me.app import AppScreen
+        from drift_with_me.config import load_data_json
+        from drift_with_me.math3d import Vec3
+
+        self.august_seen_cue = None
+        if not self.august_active() or self.work_week.number != 1 or self.screen != AppScreen.PLAY:
+            return
+        progress = self.office.august_progress
+        site = progress.pending_sighting
+        if site is None:
+            return
+        # Exploration saves do not keep player coordinates. Reframe the actual
+        # pending site rather than replaying a crossing at the spawn point.
+        x, z = load_data_json("swarm_config.json")["sites"][site]
+        self.model.player.x, self.model.player.z = x, z
+        self.camera_controller.reset(Vec3(x, 0, z))
+        self.model.snap_buddy(self.camera())
+        if not progress.sighting_cue_complete:
+            self.august_crossing = (site, 0.0)
+
+    def august_sighting_dialogue_ready(self):
+        progress = self.office.august_progress
+        return bool(
+            progress.pending_sighting
+            and not getattr(self, "august_crossing", None)
+            and (
+                getattr(progress, "sighting_cue_complete", False)
+                or getattr(self, "august_seen_cue", None) == progress.pending_sighting
+            )
+        )
+
     def draw_august_sighting_dialogue(self):
         from drift_with_me.august_sightings import LINES
         from drift_with_me.field_visit import FieldConversation
 
         if self.august_active() and self.work_week.number == 1:
             p = self.office.august_progress
-            if p.pending_sighting and not getattr(self, "august_crossing", None):
+            if self.august_sighting_dialogue_ready():
                 self.draw_field_conversation(
                     FieldConversation(
                         "august_" + p.pending_sighting, LINES[p.pending_sighting], p.sighting_index
@@ -504,6 +552,7 @@ class AugustMixin:
                     p.sighting_index = 0
                     if self.save_august(before):
                         self.sync_august_sighting_lock()
+                        self.august_seen_cue = None
                         self.august_crossing = (site, 0.0)
                         self.august_sighting_wait_release = True
                         self.model.cancel_auto_move()
@@ -514,9 +563,19 @@ class AugustMixin:
         crossing = getattr(self, "august_crossing", None)
         if crossing:
             age = crossing[1] + max(0, min(0.1, elapsed))
-            self.august_crossing = (crossing[0], age) if age < DURATION else None
+            if age < DURATION:
+                self.august_crossing = (crossing[0], age)
+            else:
+                self.august_crossing = None
+                self.august_seen_cue = p.pending_sighting
+                before = deepcopy(self.office)
+                p.sighting_cue_complete = True
+                # On failure only live playback knows the cue was shown. Let
+                # dialogue open now; a later save can commit cue + page together.
+                self.save_august(before)
             return True
-        # A saved pending sighting resumes its dialogue, never spawns again.
+        if not self.august_sighting_dialogue_ready():
+            return True
         if getattr(self, "august_sighting_wait_release", False):
             if not self.travel_input_held():
                 self.august_sighting_wait_release = False
@@ -531,17 +590,21 @@ class AugustMixin:
         if not self.august_active() or self.work_week.number != 1:
             return False
         p = self.office.august_progress
-        if not p.pending_sighting or getattr(self, "august_crossing", None):
+        if not self.august_sighting_dialogue_ready():
             return False
         before = deepcopy(self.office)
         if p.sighting_index == 0:
+            p.sighting_cue_complete = True
             p.sighting_index = 1
         else:
             p.sites = sorted([*p.sites, p.pending_sighting])
             p.pending_sighting = None
             p.sighting_index = 0
+            p.sighting_cue_complete = False
         if not self.save_august(before):
             return False
+        if p.pending_sighting is None:
+            self.august_seen_cue = None
         self.sync_august_sighting_lock()
         self.august_sighting_wait_release = True
         self.clear_world_input_latches()

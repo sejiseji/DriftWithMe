@@ -14,6 +14,22 @@ SITE_LABELS = {
     "jun_w2_shade": "木陰",
     "jun_w2_old_hatch": "古い点検口",
 }
+# Later visits can still inspect the same scenery without replaying June's
+# discovery dialogue or recording a June task fact.
+SITE_SCENERY_TEXT = {
+    "jun_w2_canal_bank": {
+        "ja": ["水路ぎわの地面がへこんでいる。"],
+        "ascii": ["The ground dips beside the canal."],
+    },
+    "jun_w2_shade": {
+        "ja": ["枝の下に、涼しそうな木陰が広がっている。"],
+        "ascii": ["The branches cast a cool patch of shade."],
+    },
+    "jun_w2_old_hatch": {
+        "ja": ["草の間に、取っ手のついた古い点検口がある。ふたは閉じている。"],
+        "ascii": ["An old inspection hatch sits among the grass. Its lid is shut."],
+    },
+}
 SITE_LINES = {
     "jun_w2_canal_bank": (
         ("ジャック", "向こうまで行けそう……あっ、地面がへこんでる。"),

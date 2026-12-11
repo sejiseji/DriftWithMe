@@ -52,23 +52,103 @@ def test_real_proximity_sightings_any_order_and_only_once(order):
     assert decode(encode(snapshot(app)))[1][WorkWeek(8, 1)].august_progress.ready
 
 
-def test_pending_sighting_save_resumes_dialogue_without_another_crossing():
+def restore_saved_game(app):
+    app.saved_progress = app.progress_store.load()
+    assert app.saved_progress is not None
+    app.start_game()
+    assert app.screen == AppScreen.PLAY
+    return app.office.august_progress
+
+
+@pytest.mark.parametrize("site", sorted(SITES))
+@pytest.mark.parametrize("mid_cue", [False, True])
+def test_sighting_continue_replays_unfinished_cue_at_saved_site(site, mid_cue):
+    from drift_with_me.august_sightings import crossing_path, sighting_camera
+    from drift_with_me.config import load_data_json
+
+    app, _ = august_app()
+    dispatch(app)
+    x, z = load_data_json("swarm_config.json")["sites"][site]
+    app.model.player.x, app.model.player.z = (x, z)
+    assert app.update_august_sightings(0.1)
+    if mid_cue:
+        for _ in range(5):
+            assert app.update_august_sightings(0.1)
+    restored = restore_saved_game(app)
+    assert restored.pending_sighting == site and not restored.sighting_cue_complete
+    assert (app.model.player.x, app.model.player.z) == (x, z)
+    assert app.august_crossing == (site, 0.0)
+    camera = app.camera()
+    crossing = crossing_path(app.model, camera, site)
+    assert crossing is not None
+    for _ in range(2):
+        assert app.update_august_sightings(0.1)
+    framed = sighting_camera(app.model, camera, app.august_sighting_view())
+    for endpoint in crossing:
+        point = framed.project(endpoint)
+        assert 0 < point.x < framed.viewport_width
+        assert 0 < point.y < framed.viewport_height
+    assert app.active_field_dialogue() is None
+    assert not app.advance_august_sighting()
+    assert app.model.sighting_locked
+    for _ in range(14):
+        assert app.update_august_sightings(0.1)
+    assert app.august_crossing is None
+    assert app.active_field_dialogue()[1].index == 0
+    assert app.advance_august_sighting()
+    assert app.advance_august_sighting()
+    assert not app.update_august_sightings(0.1)
+    assert app.office.august_progress.sites == [site]
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_sighting_continue_resumes_reading_without_replaying_finished_cue(index):
     app, _ = august_app()
     dispatch(app)
     app.model.player.x, app.model.player.z = 200, 800
     assert app.update_august_sightings(0.1)
-    assert app.august_crossing
-    restored = decode(encode(snapshot(app)))[1][app.work_week]
-    app.office = restored
-    app.august_crossing = None
-    app.update_august_sightings(0.1)
+    for _ in range(14):
+        assert app.update_august_sightings(0.1)
+    if index:
+        assert app.advance_august_sighting()
+    restored = restore_saved_game(app)
+    assert restored.pending_sighting == "northwest" and restored.sighting_cue_complete
+    assert restored.sighting_index == index
     assert app.august_crossing is None
-    assert app.advance_august_sighting()
-    index = decode(encode(snapshot(app)))[1][app.work_week].august_progress.sighting_index
-    assert index == 1
+    assert app.active_field_dialogue()[1].index == index
+    if not index:
+        assert app.advance_august_sighting()
     assert app.advance_august_sighting()
     assert not app.update_august_sightings(0.1)
     assert app.office.august_progress.sites == ["northwest"]
+
+
+@pytest.mark.parametrize("reopen", [False, True])
+def test_cue_checkpoint_failure_keeps_live_dialogue_and_replays_only_after_restore(reopen):
+    app, _ = august_app()
+    dispatch(app)
+    app.model.player.x, app.model.player.z = 200, 800
+    assert app.update_august_sightings(0.1)
+    original = app.progress_store.write
+    app.progress_store.write = lambda _: False
+    for _ in range(14):
+        assert app.update_august_sightings(0.1)
+    assert app.august_crossing is None
+    assert not app.office.august_progress.sighting_cue_complete
+    assert app.active_field_dialogue()[1].index == 0
+    assert not app.advance_august_sighting()
+    assert app.progress_store.load()[1][app.work_week].august_progress.sighting_index == 0
+    assert not app.progress_store.load()[1][app.work_week].august_progress.sighting_cue_complete
+    app.progress_store.write = original
+    if reopen:
+        assert not restore_saved_game(app).sighting_cue_complete
+        assert app.august_crossing == ("northwest", 0.0)
+        assert app.active_field_dialogue() is None
+        for _ in range(14):
+            assert app.update_august_sightings(0.1)
+    assert app.advance_august_sighting()
+    assert restore_saved_game(app).sighting_cue_complete
+    assert app.active_field_dialogue()[1].index == 1
 
 
 @pytest.mark.parametrize(
@@ -151,6 +231,22 @@ def test_wave1_progress_old_schema_accepted_and_pending_is_validated():
     bad["pending_sighting"] = []
     with pytest.raises(ValueError):
         AugustProgress.restore(bad, 1)
+
+    legacy = {"phase": "field", "sites": [], "report_index": 0, "pending_sighting": "northwest"}
+    assert not AugustProgress.restore({**legacy, "sighting_index": 0}, 1).sighting_cue_complete
+    assert AugustProgress.restore({**legacy, "sighting_index": 1}, 1).sighting_cue_complete
+    assert "sighting_cue_complete" not in p.snapshot()
+    assert (
+        "sighting_cue_complete"
+        not in AugustProgress.restore({**legacy, "sighting_index": 1}, 1).snapshot()
+    )
+    for extra in (
+        {"sighting_index": 1, "sighting_cue_complete": False},
+        {"pending_sighting": None, "sighting_cue_complete": True},
+        {"sighting_cue_complete": None},
+    ):
+        with pytest.raises(ValueError):
+            AugustProgress.restore({**legacy, **extra}, 1)
 
 
 def test_story_swarm_does_not_swallow_departure_or_week_fades():

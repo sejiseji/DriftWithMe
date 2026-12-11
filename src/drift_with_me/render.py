@@ -5638,11 +5638,12 @@ class Renderer:
             return cached
 
         image = self.pyxel.Image(frame.width, frame.height)
-        for y in range(frame.height):
-            for x in range(frame.width):
-                color = self.sprite_frame_pixel(frame, x, y)
-                color = self.atmosphere_dither_color(color, x, y, colkey)
-                image.pset(x, y, color)
+        if not self._fill_atmosphere_dither_image(image, frame, colkey, cells, fog_color):
+            for y in range(frame.height):
+                for x in range(frame.width):
+                    color = self.sprite_frame_pixel(frame, x, y)
+                    color = self.atmosphere_dither_color(color, x, y, colkey)
+                    image.pset(x, y, color)
         derived = LoadedSpriteFrame(
             frame_id=frame.frame_id,
             image=image,
@@ -5655,6 +5656,55 @@ class Renderer:
         )
         self._atmosphere_dither_cache[key] = derived
         return derived
+
+    def _fill_atmosphere_dither_image(
+        self, image, frame: LoadedSpriteFrame, colkey: int, cells: int, fog_color: int
+    ) -> bool:
+        # Bake only image-local fog. Palette, draw order and opacity stay in draw_scene.
+        w, h = frame.width, frame.height
+        source = self.pyxel.images[frame.image] if isinstance(frame.image, int) else frame.image
+        if not (
+            0 < w <= 256
+            and 0 < h <= 256
+            and w * h <= 16384
+            and 0 <= colkey <= 15
+            and 0 <= fog_color <= 15
+            and 0 < cells <= 16
+            and hasattr(source, "data_ptr")
+            and hasattr(image, "set")
+            and 0 <= frame.u <= source.width - w
+            and 0 <= frame.v <= source.height - h
+        ):
+            return False
+        raw = bytes(source.data_ptr())
+        stride = source.width
+        if len(raw) != stride * source.height:
+            return False
+        data = bytearray(
+            b"".join(
+                raw[y * stride + frame.u : y * stride + frame.u + w]
+                for y in range(frame.v, frame.v + h)
+            )
+        )
+        if max(data) > 15:
+            return False
+        for offset in self._atmosphere_fog_offsets(w, h, cells):
+            if data[offset] != colkey:
+                data[offset] = fog_color
+        codes = data.translate(pixel_stability.HEX_TRANSLATION).decode("ascii")
+        image.set(0, 0, [codes[i : i + w] for i in range(0, len(codes), w)])
+        return True
+
+    @staticmethod
+    @lru_cache(maxsize=24)
+    def _atmosphere_fog_offsets(width: int, height: int, cells: int) -> tuple[int, ...]:
+        # Visit only pixels affected by this fog level; share masks across frames.
+        return tuple(
+            y * width + x
+            for y in range(height)
+            for x in range(width)
+            if Renderer.atmosphere_dither_threshold(x, y) < cells
+        )
 
     def sprite_frame_pixel(self, frame: LoadedSpriteFrame, x: int, y: int) -> int:
         if isinstance(frame.image, int):
@@ -5672,7 +5722,8 @@ class Renderer:
             return self._active_atmosphere_dither_fog_color
         return color
 
-    def atmosphere_dither_threshold(self, local_x: int, local_y: int) -> int:
+    @staticmethod
+    def atmosphere_dither_threshold(local_x: int, local_y: int) -> int:
         value = (local_x * 73856093) ^ (local_y * 19349663) ^ (local_x * local_y * 83492791)
         value ^= value >> 13
         value *= 1274126177

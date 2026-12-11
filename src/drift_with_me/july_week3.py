@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 
 from drift_with_me.field_transition import FieldTransition
 from drift_with_me.field_visit import FieldConversation
+from drift_with_me.flowerbed import BED_ID
 from drift_with_me.math3d import AffineCameraState, Vec3
 from drift_with_me.office import (
     SUPERVISOR_NAME,
@@ -139,7 +140,7 @@ class Week3Progress:
             or p.active_scene in p.recovered
             or (p.active_scene in SMALL and p.active_scene not in p.found)
             or (p.dialogue_target is not None and type(p.dialogue_target) is not str)
-            or p.dialogue_target not in {None, *SMALL, PARENT, "fuji"}
+            or p.dialogue_target not in {None, *SMALL, PARENT, "fuji", BED_ID}
             or p.dialogue_target in p.recovered
             or type(p.dialogue_index) is not int
             or p.dialogue_index not in (0, 1)
@@ -162,7 +163,7 @@ class Week3Progress:
             or (p.rewards.sunglasses_received and not p.ring_unlocked)
             or (p.active_scene == PARENT and (p.recovered != set(SMALL) or not p.ring_unlocked))
             or (p.active_scene is not None and p.dialogue_target is not None)
-            or (p.dialogue_target in {None, "fuji"} and p.dialogue_index != 0)
+            or (p.dialogue_target in {None, "fuji", BED_ID} and p.dialogue_index != 0)
             or type(p.report_index) is not int
             or not 0 <= p.report_index < len(REPORT)
             or (p.phase in {"report", "done"} and not p.parent_recovered)
@@ -399,6 +400,8 @@ class JulyWeek3Mixin:
 
     def week3_lines(self, target):
         p = self.office.week3_progress
+        if target == BED_ID:
+            return (("ジャック", "あ、この前植えた花だ。フジさんが見てくれてるんだね。"),)
         if target in SMALL:
             if p.recovered - {target}:
                 return (
@@ -454,7 +457,7 @@ class JulyWeek3Mixin:
     def begin_week3_target(self, target):
         if (
             not self.week3_active()
-            or target not in {*SMALL, PARENT, "fuji"}
+            or target not in {*SMALL, PARENT, "fuji", BED_ID}
             or self.model.combat_session is not None
             or self.office.week3_progress.phase != "field"
         ):
@@ -472,7 +475,7 @@ class JulyWeek3Mixin:
             p.found.add(target)
         elif target == PARENT:
             p.parent_seen = True
-        else:
+        elif target == "fuji":
             p.fuji_seen = True
         if not self.save_week3(before):
             return False

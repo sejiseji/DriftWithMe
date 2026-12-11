@@ -83,9 +83,7 @@ class FieldDialogueMixin:
                 return "july_story", FieldConversation("july_story", lines, progress.scene_index)
         if (getattr(week, "month", 0), getattr(week, "number", 0)) == (8, 1):
             progress = getattr(office, "august_progress", None)
-            if getattr(progress, "pending_sighting", None) and not getattr(
-                self, "august_crossing", None
-            ):
+            if progress is not None and self.august_sighting_dialogue_ready():
                 from drift_with_me.august_sightings import LINES
 
                 target = progress.pending_sighting

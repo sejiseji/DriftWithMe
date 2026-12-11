@@ -1066,6 +1066,7 @@ class DriftWithMeApp(
         self.install_collectibles()
         self.collection_announced = owned_collectibles(self)
         self.collection_notice = None
+        self.resume_august_sighting()
         self.sync_august_sighting_lock()
 
     def update_office_shared_controls(self, elapsed: float) -> bool:
@@ -3006,7 +3007,7 @@ class DriftWithMeApp(
                 }:
                     self.process_events(self.model.cancel_interaction())
                     self.begin_week4_target(
-                        "jul_w4_park_check" if event.target_id == "jul_w4_park_check" else "fuji"
+                        "fuji" if event.target_id == FLOWERBED_FUJI_ID else event.target_id
                     )
                     continue
                 if self.week3_active() and event.target_id in {
@@ -3018,9 +3019,7 @@ class DriftWithMeApp(
                 }:
                     self.process_events(self.model.cancel_interaction())
                     self.begin_week3_target(
-                        "fuji"
-                        if event.target_id in {FLOWERBED_FUJI_ID, FLOWERBED_ID}
-                        else event.target_id
+                        "fuji" if event.target_id == FLOWERBED_FUJI_ID else event.target_id
                     )
                     continue
                 if self.week2_active() and event.target_id in SITES:
@@ -3081,9 +3080,10 @@ class DriftWithMeApp(
         )
 
     def is_site_target(self, target):
-        return target in SITE_FACTS or (
-            target == KEY_ID and getattr(self, "work_week", WorkWeek()) == WorkWeek(6, 3)
-        )
+        week = getattr(self, "work_week", WorkWeek())
+        if target == KEY_ID:
+            return week == WorkWeek(6, 3)
+        return week.month == 6 and week.number <= 3 and target in SITE_FACTS
 
     def current_east_site_progress(self):
         if getattr(self, "work_week", WorkWeek()) == WorkWeek(6, 3):

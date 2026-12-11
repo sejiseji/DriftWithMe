@@ -157,6 +157,56 @@ def test_return_with_carried_plants_is_unfinished_and_redeployable(count):
     assert app.office.plant_progress.collected == before
 
 
+@pytest.mark.parametrize(
+    ("instructed", "gathered", "delivered", "back_phrase", "out_phrase"),
+    (
+        (False, 0, 0, "次に来たら、先に寄りましょう", "何を手伝えばいいか"),
+        (True, 0, 0, "まだ一株も採ってない", "一株探して"),
+        (True, 1, 0, "根の土だけは乾かさない", "残りの花"),
+        (True, 1, 1, "フジさんに預けた", "残りを探そう"),
+        (True, 2, 1, "根の土だけは乾かさない", "残りの花"),
+        (True, 5, 0, "先にフジさんへ届け", "この花をフジさんに渡せば"),
+        (True, 5, 3, "先にフジさんへ届け", "この花をフジさんに渡せば"),
+        (True, 5, 5, "5種類とも渡せた", None),
+    ),
+)
+def test_travel_dialogue_matches_instructions_and_what_is_still_carried(
+    instructed, gathered, delivered, back_phrase, out_phrase
+):
+    app = app4()
+    flowers = sorted(FLOWER_IDS)
+    if instructed:
+        read(app, FUJI_ID)
+    for target in flowers[:delivered]:
+        read(app, target)
+    if delivered:
+        read(app, FUJI_ID)
+    for target in flowers[delivered:gathered]:
+        read(app, target)
+
+    assert app.complete_office_field_task()
+    back_text = " ".join(line for _, line in app.field_transition.lines)
+    assert back_phrase in back_text
+    if delivered == gathered:
+        assert "今ある分" not in back_text
+    finish_travel(app)
+    if out_phrase is None:
+        assert app.office.active_field_task is None
+        return
+
+    roundtrip(app)
+    app.activate_office_footer_action()
+    out_text = " ".join(line for _, line in app.field_transition.lines)
+    assert out_phrase in out_text
+    if not instructed:
+        assert "花" not in out_text and "印" not in out_text
+    finish_travel(app)
+    progress = app.office.plant_progress
+    assert progress.instructed is instructed
+    assert progress.carried == set(flowers[delivered:gathered])
+    assert progress.delivered == set(flowers[:delivered])
+
+
 def test_direct_progress_completion_requires_pending_token():
     p = Week4Progress()
     for target in FLOWER_IDS | {FUJI_ID}:

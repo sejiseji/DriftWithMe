@@ -80,6 +80,15 @@ class RingPuzzle:
         return self.unassisted_candidate
 
     @property
+    def initial_hint_eligible(self):
+        return (
+            self.mode == "linked"
+            and self.phase == "idle"
+            and tuple(self.angles) == LINKED_INITIAL
+            and not self.disabled_links
+        )
+
+    @property
     def completion_lines(self):
         return (
             "サングラスをどうぞ！",
@@ -632,7 +641,7 @@ class RingPuzzlePreviewMixin:
         hint.update(
             now,
             activity=bool(self.pointer_snapshot.pressed or action is not None),
-            eligible=puzzle.mode == "linked" and puzzle.phase == "idle" and not intro,
+            eligible=puzzle.initial_hint_eligible and not intro,
         )
         if action == "quit" and getattr(self, "story_ring_active", False):
             self.close_story_ring()
@@ -1091,12 +1100,7 @@ class RingPuzzlePreviewMixin:
 
     def ring_idle_hint_visible(self):
         hint = getattr(self, "ring_idle_hint", None)
-        return bool(
-            hint is not None
-            and hint.visible
-            and self.ring_preview.mode == "linked"
-            and self.ring_preview.phase == "idle"
-        )
+        return bool(hint is not None and hint.visible and self.ring_preview.initial_hint_eligible)
 
     def ring_idle_hint_rect(self):
         return self.office_rect(382, 44, 122, 82)

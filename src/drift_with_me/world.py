@@ -885,11 +885,17 @@ class WorldData:
 
 
 def load_world_data(chunk_size: float = 128.0) -> WorldData:
+    from drift_with_me.east_site import SITE_SCENERY_TEXT
+
     config = load_data_json("game_config.json")
     raw = load_data_json("prototype_world.json")
     site = load_data_json("east_site.json")
     if raw.get("map_id") == site["map_id"]:
-        raw["objects"] = [*raw["objects"], *site["objects"]]
+        raw["objects"] = [
+            *raw["objects"],
+            *(dict(obj, text_key=obj["id"]) for obj in site["objects"]),
+        ]
+        raw["texts"] = {**raw["texts"], **SITE_SCENERY_TEXT}
         raw["shallow_water_areas"] = [
             *raw.get("shallow_water_areas", ()),
             *site["shallow_water_areas"],

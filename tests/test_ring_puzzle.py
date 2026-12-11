@@ -520,7 +520,7 @@ def test_idle_hint_rectangle_is_clear_of_puzzle_circle_buttons_and_footer():
     assert not app.ring_idle_hint_visible()
     app.ring_preview.phase = "idle"
     app.ring_preview.assist()
-    assert app.ring_idle_hint_visible()
+    assert not app.ring_idle_hint_visible()
 
 
 def test_quit_closes_without_save_and_removes_duplicate_back():
