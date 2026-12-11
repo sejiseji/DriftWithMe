@@ -9,11 +9,21 @@ from drift_with_me.week3 import SITE_FACTS as W3_FACTS
 from drift_with_me.week3 import TASK_CASE as W3_CASE
 from drift_with_me.week4 import TASK_CASE as W4_CASE
 
+AUGUST_SITE_LABELS = (("northwest", "北西"), ("northeast", "北東"), ("southeast", "南東"))
+AUGUST_SURVEY_CASES = frozenset(f"OFF-AUG-W{week}-SURVEY" for week in (1, 2, 3))
+
 
 @dataclass(frozen=True)
 class Goal:
     text: str
     done: bool
+    optional: bool = False
+
+    def display_text(self):
+        status = "済" if self.done else "未"
+        if self.optional:
+            status = "任意・済" if self.done else "任意"
+        return f"{status} {self.text}"
 
 
 def map_goals(app):
@@ -24,6 +34,12 @@ def map_goals(app):
     if task is None or office.current_session is None:
         return None, ()
     session = office.current_session
+    if task.case_id in AUGUST_SURVEY_CASES:
+        p = office.august_progress
+        action = "幼体を目撃" if task.case_id == "OFF-AUG-W1-SURVEY" else "群れを撃退"
+        return Goal(task.objective, p.ready), tuple(
+            Goal(f"{label}：{action}", site in p.sites) for site, label in AUGUST_SITE_LABELS
+        )
     if task.case_id == "OFF-JUL-W4-PARK":
         p = office.week4_progress
         return Goal("公園の整備状況を確認して報告", p.ready), (
@@ -33,9 +49,9 @@ def map_goals(app):
     if task.case_id == "OFF-JUL-W3-SURVEY":
         p = office.week3_progress
         small = (
-            Goal("造園の進捗を確認", p.fuji_seen),
             Goal(f"小端末を回収 {len(p.recovered)}/2", len(p.recovered) == 2),
             Goal("親機を停止して回収", p.parent_recovered),
+            Goal("造園の進み具合を聞く", p.fuji_seen, optional=True),
         )
         done = p.parent_recovered
     elif task.case_id == "OFF-JUL-W2-RESEARCH":
@@ -63,17 +79,25 @@ def map_goals(app):
             Goal(f"引き渡し {len(p.delivered)}/5", p.complete),
         )
         done = p.complete
-    elif task.case_id in {W3_CASE, "OFF-JUN-W2-HERO"}:
-        progress = office.site_progress if task.case_id == W3_CASE else app.east_site_progress
-        facts = W3_FACTS if task.case_id == W3_CASE else SITE_FACTS
+    elif task.case_id == W3_CASE:
+        progress = office.site_progress
         small = tuple(
-            Goal(
-                LABELS[target] if task.case_id == W3_CASE else SITE_LABELS[target],
-                fact in progress.facts,
-            )
-            for target, fact in facts.items()
+            Goal(LABELS[target], fact in progress.facts) for target, fact in W3_FACTS.items()
         )
-        done = set(facts.values()) <= progress.facts
+        if not progress.legacy_complete:
+            if progress.key_collected:
+                small += (Goal("ウラに鍵の札を見せる", progress.key_consulted),)
+            elif "hatch_matched" in progress.facts:
+                small += (Goal("鍵の手がかりを探す", False),)
+        if not progress.ready and all(row.done for row in small[: len(W3_FACTS)]):
+            return Goal(f"三地点を確認済み。{small[-1].text}", False), small
+        done = progress.ready
+    elif task.case_id == "OFF-JUN-W2-HERO":
+        progress = app.east_site_progress
+        small = tuple(
+            Goal(SITE_LABELS[target], fact in progress.facts) for target, fact in SITE_FACTS.items()
+        )
+        done = set(SITE_FACTS.values()) <= progress.facts
     else:
         p = session.field_progress
         small = (Goal("記録", p.can_report), Goal("報告", session.field_result is not None))
@@ -148,16 +172,14 @@ class MapObjectivesMixin:
         lines = tuple(
             line
             for goal in goals
-            for line in self.wrap_office_dialogue_text(
-                ("済 " if goal.done else "未 ") + goal.text, int(rect.width), style
-            )
+            for line in self.wrap_office_dialogue_text(goal.display_text(), int(rect.width), style)
         )
         pages = tuple(lines[i : i + capacity] for i in range(0, len(lines), capacity))
         signature = (self.office.active_field_task.task_id, major.text, mode, goals)
         if getattr(self, "map_objective_signature", None) != signature:
             self.map_objective_signature = signature
             self.map_objective_page = 0
-        return pages, all(goal.done for goal in goals)
+        return pages, all(goal.done or goal.optional for goal in goals)
 
     def sync_map_objective_context(self):
         office = getattr(self, "office", None)

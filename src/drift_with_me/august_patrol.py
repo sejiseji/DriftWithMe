@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import dataclass
 
+from drift_with_me.collectibles import CollectibleSaveRetry
 from drift_with_me.field_visit import FieldConversation
 from drift_with_me.week_cycle import WorkWeek
 from drift_with_me.world import WorldData
@@ -280,7 +281,7 @@ class PatrolMixin:
 
         if n.key in {"morris", "ruby"} and "crayon_drawing" not in owned_collectibles(self):
             lines += (
-                ("モリス", "夏の思い出に、タコの絵を描いたんだ。ほら、ルビィ。"),
+                ("モリス", "ルビィ、夏の絵、ジャックさんにも見せてあげたら？"),
                 ("ルビィ", "クレパスで描いたの！ ジャックさんにあげる！"),
                 (
                     "ジャック",
@@ -293,6 +294,13 @@ class PatrolMixin:
         self.model.set_sighting_lock(True)
         self.accumulator = 0
         return True
+
+    def finish_patrol_dialogue(self):
+        self.patrol_dialogue = None
+        self.model.patrol_talking = None
+        self.model.set_sighting_lock(False)
+        self.field_input_wait_for_release = True
+        self.clear_world_input_latches()
 
     def update_patrol(self, elapsed):
         from drift_with_me.app import AppScreen
@@ -307,27 +315,33 @@ class PatrolMixin:
                 if not self.travel_input_held():
                     self.patrol_wait_release = False
                 return True
-            if self.key_pressed(
-                "KEY_RETURN", "KEY_Z", "KEY_ESCAPE", "KEY_X"
-            ) or self.mouse_pressed_in(self.office_rect(40, 126, 432, 100)):
-                c = self.patrol_dialogue
-                cancel = self.key_pressed("KEY_ESCAPE", "KEY_X")
-                if not cancel and c.index + 1 < len(c.lines):
+            c = self.patrol_dialogue
+            cancel = self.key_pressed("KEY_ESCAPE", "KEY_X")
+            confirm = self.key_pressed("KEY_RETURN", "KEY_Z")
+            if isinstance(c, CollectibleSaveRetry):
+                if cancel or self.mouse_pressed_in(self.site_cancel_rect()):
+                    self.finish_patrol_dialogue()
+                elif confirm or self.mouse_pressed_in(self.collectible_retry_rect()):
+                    if self.claim_collectible("crayon_drawing", source="gift", retry=True):
+                        self.finish_patrol_dialogue()
+                    else:
+                        self.patrol_wait_release = True
+                return True
+            if cancel:
+                self.finish_patrol_dialogue()
+            elif confirm or self.mouse_pressed_in(self.office_rect(40, 126, 432, 100)):
+                if c.index + 1 < len(c.lines):
                     c.index += 1
                     self.patrol_wait_release = True
-                    return True
-                if (
-                    not cancel
-                    and len(c.lines) > 1
-                    and not self.claim_collectible("crayon_drawing", source="gift")
+                elif len(c.lines) > 1 and not self.claim_collectible(
+                    "crayon_drawing", source="gift"
                 ):
+                    self.patrol_dialogue = CollectibleSaveRetry(
+                        c.target_id, c.lines, c.index, c.target_speaker
+                    )
                     self.patrol_wait_release = True
-                    return True
-                self.patrol_dialogue = None
-                self.model.patrol_talking = None
-                self.model.set_sighting_lock(False)
-                self.field_input_wait_for_release = True
-                self.clear_world_input_latches()
+                else:
+                    self.finish_patrol_dialogue()
             return True
         if self.screen != AppScreen.OFFICE or self.field_transition or self.week_transition:
             return False
@@ -345,6 +359,16 @@ class PatrolMixin:
         if not self.patrol_active() or not getattr(self, "patrol_dialogue", None):
             return
         c = self.patrol_dialogue
+        if isinstance(c, CollectibleSaveRetry):
+            self.draw_panel_frame(self.office_rect(40, 126, 432, 100), fill=0, inner=8)
+            self.draw_office_wrapped_lines(
+                self.office_rect(52, 146, 408, 48),
+                ("絵を受け取れませんでした。もう一度お試しください。",),
+                7,
+            )
+            self.draw_office_text_in_rect(self.site_cancel_rect(), "やめる", 13)
+            self.draw_office_text_in_rect(self.collectible_retry_rect(), "もう一度 →", 10)
+            return
         n = BY_ID[c.target_id]
         if n.large:
             self.draw_field_character_portrait(W4_LARGE_DIALOGUE_PORTRAITS.get(n.key, n.portrait))
@@ -360,7 +384,10 @@ class PatrolMixin:
         speaker, text = c.lines[c.index]
         self.draw_office_text_in_rect(self.office_rect(50, 133, 300, 18), speaker, 12)
         self.draw_field_dialogue_text(self.office_rect(50, 154, 300 if n.large else 400, 48), c, 7)
-        label = "次へ →" if c.index + 1 < len(c.lines) else "閉じる →"
+        if c.index + 1 < len(c.lines):
+            label = "次へ →"
+        else:
+            label = "受け取る →" if len(c.lines) > 1 else "閉じる →"
         if self.field_dialogue_is_revealing(c):
             label = "全文表示 →"
         self.draw_office_text_in_rect(self.office_rect(356, 204, 96, 16), label, 10)

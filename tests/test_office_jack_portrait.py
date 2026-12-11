@@ -43,7 +43,8 @@ def overlaps(a, b):
     return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
 
 
-@pytest.mark.parametrize(("profile", "expected_pages"), [("low", 57), ("medium", 56), ("high", 53)])
+# The traveling hero now gets a shorter referral, one fewer Jack page at each size.
+@pytest.mark.parametrize(("profile", "expected_pages"), [("low", 56), ("medium", 55), ("high", 52)])
 def test_jack_fits_every_dialogue_page_at_hover_extremes(profile, expected_pages):
     app, calls = make_app(profile)
     observed_pages = 0

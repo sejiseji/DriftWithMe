@@ -226,7 +226,8 @@ def test_magenta_palette_preserves_existing_colors_and_uses_leaf_triangles():
     triangles = []
     colors = list(range(16))
     px = SimpleNamespace(colors=list(colors), tri=lambda *args: triangles.append(args[-1]))
-    renderer = SimpleNamespace(pyxel=px, draw_world_line=lambda *args: None)
+    lines = []
+    renderer = SimpleNamespace(pyxel=px, draw_world_line=lambda *args, **kw: lines.append(args))
     camera = SimpleNamespace(project=lambda p: SimpleNamespace(x=p.x, y=p.z - p.y))
     model = SimpleNamespace(week2_scenery_enabled=True)
     draw_week2_ground(renderer, model, camera)
@@ -236,6 +237,9 @@ def test_magenta_palette_preserves_existing_colors_and_uses_leaf_triangles():
     assert px.colors[:16] == colors and px.colors[16:20] == list(SHADES)
     assert px.colors[20:22] == [0xFF00FF, 0xFF65F0]
     assert len(triangles) == 24 and set(triangles) == {20, 21}
+    bent = [(a, b) for _, a, b, _ in lines if a.x != b.x or a.z != b.z]
+    assert len(bent) == 8  # Two stems, two segments each, two drawn frames.
+    assert all(a.z > 730 and b.z > 730 for a, b in bent)
 
 
 def test_stay_after_completion_does_not_repeat_even_after_save_reload():

@@ -1722,10 +1722,7 @@ class DriftWithMeApp(
         if self.july_active() and self.office.active_field_task:
             self.field_transition.lines = self.office.july_progress.travel_lines("out")
         if self.week2_active() and self.office.active_field_task:
-            self.field_transition.lines = (
-                ("ジャック", "フジさんの花壇を仕上げて、周りの四か所も見てこよう。"),
-                ("ヒューズ", "うん。変わってない所も、よく見ておこうね。"),
-            )
+            self.field_transition.lines = self.week2_outbound_lines()
 
     def complete_office_field_task(self) -> bool:
         if self.august_active():
@@ -1881,6 +1878,8 @@ class DriftWithMeApp(
                 if self.week4_active() and not self.cancel_week4_return():
                     return True
                 if self.week3_active() and not self.cancel_week3_return():
+                    return True
+                if self.week2_active() and not self.cancel_week2_return():
                     return True
                 self.field_transition = None
                 self.field_input_wait_for_release = True
@@ -2968,7 +2967,6 @@ class DriftWithMeApp(
             elif event.kind == "action_denied":
                 self.set_denied_reason(str(event.payload.get("reason", "denied")))
             elif event.kind == "inspection_completed":
-                self.show_location_label()
                 if (event.target_id or "").startswith("collectible_"):
                     self.field_conversation = None
                     continue

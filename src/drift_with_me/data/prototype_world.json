@@ -3054,10 +3054,10 @@
     },
     "sign_start": {
       "ja": [
-        "試験区画。歩く、調べる、補給する。"
+        "この近くに水場と日なたの休憩場所があります。"
       ],
       "ascii": [
-        "Test field: move, inspect, refill."
+        "Water tap and sunny rest area nearby."
       ]
     },
     "tap_stopped": {

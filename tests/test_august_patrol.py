@@ -31,6 +31,7 @@ def test_patrol_dispatch_is_enemy_free_optional_and_retains_resources_and_save()
     assert all(not app.world.object_by_id(i).solid for i in BY_ID)
     assert not app.office.august_progress.sites
     assert app.return_august()
+    assert app.field_transition.lines[0] == ("ジャック", "いったん戻ろうか。")
     app.field_transition = None
     app.screen = AppScreen.OFFICE
     assert app.office.august_progress.phase == "office"
@@ -38,6 +39,7 @@ def test_patrol_dispatch_is_enemy_free_optional_and_retains_resources_and_save()
     app.mouse_pressed_in = lambda *_: False
     assert app.update_patrol(0)
     assert app.office.august_progress.phase == "report"
+    assert app.office_story_report()[0][0] == ("ジャック", "最終巡回、終わりました。")
     for _ in range(2):
         assert app.advance_august_report()
     assert app.office.complete and not app.can_begin_next_week()
@@ -384,3 +386,86 @@ def test_w4_researchers_preserve_size_pose_and_july_assets():
     assert assets["jul_w1_miyano_map"]["hex_width"] == 32
     assert assets["yumesaki_map_knees"]["hex_height"] == 216
     assert assets["miyano_map_knees"]["hex_height"] == 216
+
+
+@pytest.mark.parametrize("target", ["aug_patrol_morris", "aug_patrol_ruby"])
+@pytest.mark.parametrize("retry", [False, True])
+def test_patrol_gift_retries_real_storage_failure_or_can_be_cancelled(target, retry):
+    from drift_with_me.collectibles import CollectibleSaveRetry, owned_collectibles
+    from drift_with_me.save_state import SAVE_KEY
+
+    app, storage = patrol_app()
+    dispatch(app)
+    app.travel_input_held = lambda: False
+    app.key_pressed = lambda *_: False
+    app.mouse_pressed_in = lambda *_: False
+    assert app.begin_patrol_target(target)
+    assert app.patrol_dialogue.lines[1] == (
+        "モリス",
+        "ルビィ、夏の絵、ジャックさんにも見せてあげたら？",
+    )
+    assert "飾るね" in app.patrol_dialogue.lines[-1][1]
+
+    real_set = storage.setItem
+    save_attempts = []
+
+    def set_item(key, value):
+        if key == SAVE_KEY:
+            save_attempts.append(value)
+            if len(save_attempts) == 1:
+                raise OSError("one-time storage failure")
+        return real_set(key, value)
+
+    storage.setItem = set_item
+    published = []
+    real_process = app.process_events
+
+    def observe(events):
+        published.extend(event for event in events if event.kind == "collectible_claimed")
+        real_process(events)
+
+    app.process_events = observe
+
+    def tap(rect):
+        app.mouse_pressed_in = lambda *_: False
+        assert app.update_patrol(0)
+        app.mouse_pressed_in = lambda tested: tested == rect
+        assert app.update_patrol(0)
+
+    panel = app.office_rect(40, 126, 432, 100)
+    for _ in range(3):
+        tap(panel)
+    labels = []
+    app.draw_panel_frame = lambda *args, **kwargs: None
+    app.draw_office_portrait = lambda *args: None
+    app.draw_office_text_in_rect = lambda rect, label, color: labels.append((rect, label))
+    app.draw_field_dialogue_text = lambda *args: None
+    app.field_dialogue_is_revealing = lambda *_: False
+    app.draw_patrol_dialogue()
+    assert any(label == "受け取る →" for _, label in labels)
+
+    tap(panel)
+    assert isinstance(app.patrol_dialogue, CollectibleSaveRetry)
+    assert not app.progress_store.available
+    assert app.active_field_dialogue() is None
+    assert app.model.world_paused and "crayon_drawing" not in owned_collectibles(app)
+    assert "crayon_drawing" not in app.progress_store.load()[2].collectibles
+    assert len(save_attempts) == 1 and not published
+
+    labels.clear()
+    app.draw_office_wrapped_lines = lambda rect, lines, color: labels.append((rect, lines[0]))
+    app.draw_patrol_dialogue()
+    assert (app.collectible_retry_rect(), "もう一度 →") in labels
+    assert (app.site_cancel_rect(), "やめる") in labels
+    assert any("絵を受け取れませんでした" in label for _, label in labels)
+    tap(panel)
+    assert len(save_attempts) == 1 and app.patrol_dialogue is not None
+    tap(app.collectible_retry_rect() if retry else app.site_cancel_rect())
+    assert app.patrol_dialogue is None and not app.model.world_paused
+    assert app.model.patrol_talking is None
+    assert ("crayon_drawing" in owned_collectibles(app)) is retry
+    assert ("crayon_drawing" in app.progress_store.load()[2].collectibles) is retry
+    assert len(save_attempts) == (2 if retry else 1)
+    assert len(published) == int(retry)
+    if retry:
+        assert app.begin_patrol_target(target) and len(app.patrol_dialogue.lines) == 1

@@ -92,7 +92,7 @@ def observation_conversation(
         elif "damage" in asked:
             lines += [
                 ("ジャック", "被害は分からないって言ってたね。奥の管までは見えないな。"),
-                ("ヒューズ", "奥は見えないね。管には触らずにおこう。"),
+                ("ヒューズ", "管には触らずにおこう。"),
             ]
         return tuple(lines)
     if target_id == "maintenance_unit":

@@ -398,7 +398,7 @@ def test_incomplete_return_keeps_field_task_and_can_resume_without_false_report(
     app, _ = app3()
     assert app.return_week3()
     assert app.field_transition.lines == (
-        ("ジャック", "いったん戻ろうか。残りの装置は、また来たときに確かめよう。"),
+        ("ジャック", "いったん戻ろう。調査の続きは、また来たときに。"),
         ("ヒューズ", "うん。ひと息ついてからね。"),
     )
     assert app.office.week3_progress.phase == "office"

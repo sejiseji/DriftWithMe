@@ -18,6 +18,8 @@ from drift_with_me.week_cycle import WorkWeek
 from drift_with_me.world import WorldData
 
 TASK = "OFF-JUL-W2-RESEARCH"
+YOAKE = "OFF-JUL-W2-YOAKE"
+YOAKE_FEEDBACK = "登録状況の確認をご案内しました"
 SITES = {
     "jul_w2_obs_fuji": ("フジ付近", (288, 416), (288, 440)),
     "jul_w2_obs_giant": ("巨木周辺", (648, 600), (632, 592)),
@@ -115,7 +117,7 @@ class Week2Progress:
 def office_data():
     specs = [
         (
-            "OFF-JUL-W2-YOAKE",
+            YOAKE,
             "ヨアケ",
             "yoake_matte",
             "印鑑証明の相談",
@@ -131,9 +133,9 @@ def office_data():
             [
                 (
                     "ジャック",
-                    "まず、登録されているか確かめますね。そのあと、必要な手続きと申請の流れをご案内します。",
+                    "まず、手続きの窓口で登録があるかお尋ねください。登録がなければ、そこで次の手続きをご案内します。",
                 ),
-                ("ヨアケ", "登録してあるかも自信がなくて。そこからお願いします。"),
+                ("ヨアケ", "では、まずそちらで聞いてみます。ありがとうございます。"),
             ],
         ),
         (
@@ -234,6 +236,8 @@ def office_data():
                 feedback={
                     classification: "現地で確認します"
                     if ident == TASK
+                    else YOAKE_FEEDBACK
+                    if ident == YOAKE
                     else "相談とご案内を終えました"
                 },
             )
@@ -265,7 +269,7 @@ class JulyWeek2Office(OfficePrototype):
         ):
             session.selected_classification = Classification.COUNTER_COMPLETE
             session.state = CaseState.CLOSED_COUNTER
-            session.feedback = "相談とご案内を終えました"
+            session.feedback = self.current_counter_script.feedback[Classification.COUNTER_COMPLETE]
         return completed
 
     def prepare_debug_field_task(self):
@@ -362,6 +366,28 @@ class JulyWeek2Mixin:
             SITES
         )
 
+    def week2_outbound_lines(self):
+        checked = self.office.week2_progress.checked
+        flowerbed = self.flowerbed_visit_state()
+        remaining = [label for ident, (label, _, _) in SITES.items() if ident not in checked]
+        if flowerbed.stage == "request" and not checked:
+            jack = "フジさんの花壇を仕上げて、周りの四か所も見てこよう。"
+            fuse = "うん。変わってない所も、よく見ておこうね。"
+        else:
+            if flowerbed.complete:
+                jack = "残りは" + "、".join(remaining) + "だね。" if remaining else "外へ出ようか。"
+            else:
+                task = (
+                    "花壇をフジさんに見てもらおう。"
+                    if flowerbed.stage == "thanks"
+                    else "フジさんの花壇を仕上げよう。"
+                )
+                jack = task
+                if remaining:
+                    jack += f"あと{len(remaining)}か所、外も見てこよう。"
+            fuse = "うん。足元に気をつけてね。"
+        return (("ジャック", jack), ("ヒューズ", fuse))
+
     def begin_week2_observation(self, ident):
         if (
             not self.week2_active()
@@ -428,24 +454,42 @@ class JulyWeek2Mixin:
         p = self.office.week2_progress
         before = deepcopy(p)
         ready = self.week2_ready()
+        if ready:
+            jack = "花壇も四か所も見て回れたね。忘れないうちに戻ろう。"
+        elif p.checked == set(SITES):
+            jack = (
+                "外は見て回れたね。花壇は、また来たときにフジさんに見てもらおう。"
+                if self.flowerbed_visit_state().stage == "thanks"
+                else "四か所は見て回れたね。花壇は、また来たときに仕上げよう。"
+            )
+        else:
+            jack = "まだ見てない所はあるけど、いったん戻ろう。続きはまた来たときに。"
         p.phase = "report" if ready else "office"
         if not self.save_week2(before):
             return False
         self.field_transition = FieldTransition(
             "back",
             (
-                (
-                    "ジャック",
-                    "花壇も四か所も見て回れたね。忘れないうちに戻ろう。"
-                    if ready
-                    else "まだ見てない所はあるけど、いったん戻ろう。続きはまた来たときに。",
-                ),
+                ("ジャック", jack),
                 ("ヒューズ", "うん。足元、気をつけて帰ろうね。"),
             ),
         )
         self.clear_world_input_latches()
         self.model.cancel_auto_move()
         return True
+
+    def cancel_week2_return(self):
+        p = self.office.week2_progress
+        before = deepcopy(p)
+        store = self.progress_store
+        previous_session = store.session
+        p.phase = "field"
+        if self.save_week2(before):
+            return True
+        # A failed write must not expose the unconfirmed cancel through the
+        # in-memory Continue fallback if durable storage became unavailable.
+        store.session = previous_session
+        return False
 
     def update_week2(self):
         from drift_with_me.app import AppScreen
@@ -545,3 +589,12 @@ def draw_week2_ground(renderer, model, camera):
                 a, b, c, d = points
                 pyxel.tri(int(a.x), int(a.y), int(b.x), int(b.y), int(c.x), int(c.y), 20)
                 pyxel.tri(int(a.x), int(a.y), int(c.x), int(c.y), int(d.x), int(d.y), 21)
+        if (x, z) == SITES["jul_w2_obs_nw"][1]:
+            # The northern patch additionally has two bent stems at its base.
+            for root, bend, tip in (
+                ((-7, 0, -3), (-13, 3, 6), (-24, 0.5, 15)),
+                ((0, 0, 0), (-11, 3, 12), (-16, 0.5, 21)),
+            ):
+                a, b, c = (Vec3(x + dx, y, z + dz) for dx, y, dz in (root, bend, tip))
+                renderer.draw_world_line(camera, a, b, 11, thickness=2)
+                renderer.draw_world_line(camera, b, c, 10)

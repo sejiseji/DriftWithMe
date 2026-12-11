@@ -58,6 +58,12 @@ LINES = {
     ),
 }
 
+REVISIT_LINES = {
+    "jun_w2_canal_bank": "荷車なら、このへこみは避けたいね。",
+    "jun_w2_shade": "ここは石をよけると、道が狭くなるね。",
+    "jun_w2_old_hatch": "ふたの番号は控えてあるね。",
+}
+
 
 @dataclass
 class Week3Progress:
@@ -81,11 +87,16 @@ class Week3Progress:
                 return (("ジャック", "ここの鍵なら、もう拾ってあるよ。"),)
             return KEY_LINES if "hatch_matched" in self.facts else KEY_FIRST_LINES
         if SITE_FACTS[target] in self.facts:
-            return (("ジャック", "うん、さっき確認したとおりだね。"),)
+            return (("ジャック", REVISIT_LINES[target]),)
         if target == "jun_w2_old_hatch" and self.key_collected:
             return LINES[target][:2] + (
                 ("ジャック", "鍵穴の横、拾った鍵の札と同じ番号だ。"),
-                ("ヒューズ", "ここの鍵かもしれないわ。開ける前にウラさんに確かめましょう。"),
+                (
+                    "ヒューズ",
+                    "記録どおりね。ふたは開けず、番号が合っていたと伝えましょう。"
+                    if self.key_consulted
+                    else "ここの鍵かもしれないわ。開ける前にウラさんに確かめましょう。",
+                ),
             )
         return LINES[target]
 

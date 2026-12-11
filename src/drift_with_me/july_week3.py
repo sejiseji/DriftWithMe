@@ -25,6 +25,7 @@ from drift_with_me.world import WorldData
 TASK = "OFF-JUL-W3-SURVEY"
 SMALL = {"jul_w3_small_fuji": (274, 440), "jul_w3_small_nw": (278, 752)}
 PARENT = "jul_w3_parent"
+PARENT_REVISIT = "jul_w3_parent_revisit"
 PARENT_POSITION = (948, 826)
 DURATIONS = (0.45, 0.9, 0.65, 0.65, 0.45)
 SMALL_LINES = (
@@ -140,7 +141,7 @@ class Week3Progress:
             or p.active_scene in p.recovered
             or (p.active_scene in SMALL and p.active_scene not in p.found)
             or (p.dialogue_target is not None and type(p.dialogue_target) is not str)
-            or p.dialogue_target not in {None, *SMALL, PARENT, "fuji", BED_ID}
+            or p.dialogue_target not in {None, *SMALL, PARENT, PARENT_REVISIT, "fuji", BED_ID}
             or p.dialogue_target in p.recovered
             or type(p.dialogue_index) is not int
             or p.dialogue_index not in (0, 1)
@@ -163,7 +164,11 @@ class Week3Progress:
             or (p.rewards.sunglasses_received and not p.ring_unlocked)
             or (p.active_scene == PARENT and (p.recovered != set(SMALL) or not p.ring_unlocked))
             or (p.active_scene is not None and p.dialogue_target is not None)
-            or (p.dialogue_target in {None, "fuji", BED_ID} and p.dialogue_index != 0)
+            or (
+                p.dialogue_target in {None, "fuji", BED_ID, PARENT_REVISIT}
+                and p.dialogue_index != 0
+            )
+            or (p.dialogue_target == PARENT_REVISIT and (not p.parent_seen or p.found))
             or type(p.report_index) is not int
             or not 0 <= p.report_index < len(REPORT)
             or (p.phase in {"report", "done"} and not p.parent_recovered)
@@ -186,8 +191,7 @@ class Week3Progress:
 def office_data():
     opening = (
         "今日の保護区じゃけどな、9時には調査を始めてええそうじゃ。"
-        "フジさんも現地におるかもしれん。"
-        "造園の進み具合も見てきてくれ。"
+        "フジさんに会えたら、造園の進み具合も聞いといてくれ。"
     )
     case = dict(
         case_id=TASK,
@@ -201,7 +205,7 @@ def office_data():
             dict(
                 id="talk",
                 label="担当する確認を聞く",
-                jack="造園の進み具合と、先週の葉の変色があった辺りですね。見慣れない物があれば、安全を確かめて持ち帰ります。",
+                jack="まず、先週の葉の変色があった辺りを見てきます。見慣れない物があれば、安全を確かめて持ち帰ります。",
                 reply="頼んだぞ。分かったことと、まだ分からんことは、同じ欄に入れんようにな。",
                 memo=[],
             )
@@ -211,7 +215,7 @@ def office_data():
             task_id="FIELD-JUL-W3-SURVEY",
             location_id="reserve_survey",
             title="保護区の予定調査",
-            objective="造園の進捗と変色箇所を調査。見つけた装置を停止して回収",
+            objective="変色箇所を調査し、見つけた装置を停止して回収",
             completion_condition_id="july3_field_recovered",
         ),
     )
@@ -402,6 +406,8 @@ class JulyWeek3Mixin:
         p = self.office.week3_progress
         if target == BED_ID:
             return (("ジャック", "あ、この前植えた花だ。フジさんが見てくれてるんだね。"),)
+        if target == PARENT_REVISIT:
+            return (("ジャック", "この箱は、ほかを見てからにしようか。"),)
         if target in SMALL:
             if p.recovered - {target}:
                 return (
@@ -468,8 +474,13 @@ class JulyWeek3Mixin:
         if p.active_scene or getattr(self, "week3_dialogue", None):
             return False
         before = deepcopy(p)
-        lines = self.week3_lines(target)
-        p.dialogue_target = target
+        # Persist which scene was chosen, so a saved first encounter resumes on
+        # the original line even though parent_seen was set when it started.
+        dialogue_target = (
+            PARENT_REVISIT if target == PARENT and p.parent_seen and not p.found else target
+        )
+        lines = self.week3_lines(dialogue_target)
+        p.dialogue_target = dialogue_target
         p.dialogue_index = 0
         if target in SMALL:
             p.found.add(target)
@@ -479,7 +490,7 @@ class JulyWeek3Mixin:
             p.fuji_seen = True
         if not self.save_week3(before):
             return False
-        self.week3_dialogue = FieldConversation(target, lines)
+        self.week3_dialogue = FieldConversation(dialogue_target, lines)
         self.week3_wait_release = True
         self.clear_world_input_latches()
         self.model.cancel_auto_move()
@@ -553,18 +564,21 @@ class JulyWeek3Mixin:
         p = self.office.week3_progress
         before = deepcopy(p)
         ready = p.parent_recovered
+        if ready:
+            jack = "三つとも回収できたね。接続、止めてくれてありがとう。"
+        elif p.recovered:
+            jack = "いったん戻ろうか。残りの装置は、また来たときに確かめよう。"
+        elif p.found or p.parent_seen:
+            jack = "いったん戻ろうか。見つけた装置は、また来たときに確かめよう。"
+        else:
+            jack = "いったん戻ろう。調査の続きは、また来たときに。"
         p.phase = "report" if ready else "office"
         if not self.save_week3(before):
             return False
         self.field_transition = FieldTransition(
             "back",
             (
-                (
-                    "ジャック",
-                    "三つとも回収できたね。接続、止めてくれてありがとう。"
-                    if ready
-                    else "いったん戻ろうか。残りの装置は、また来たときに確かめよう。",
-                ),
+                ("ジャック", jack),
                 (
                     "ヒューズ",
                     "うん。ひと息ついてから帰ろうね。" if ready else "うん。ひと息ついてからね。",

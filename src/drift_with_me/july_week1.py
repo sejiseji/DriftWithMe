@@ -207,6 +207,31 @@ class JulyWeek1Progress:
 
     def travel_lines(self, direction):
         if direction == "out":
+            if self.departed and (
+                self.defeated
+                or self.materials_checked
+                or self.water_checked
+                or self.researchers_talked
+            ):
+                remaining = []
+                if not self.cleared:
+                    remaining.append("巨木の周りの防除")
+                if not self.researchers_talked:
+                    remaining.append("研究者のお二人の案内")
+                if not self.materials_checked:
+                    remaining.append("追加資材の確認")
+                if not self.water_checked:
+                    remaining.append("水源の確認")
+                if remaining == ["水源の確認"]:
+                    jack = "水源を見たら戻ろうか。"
+                elif remaining:
+                    jack = "残りは" + "、".join(remaining) + "だね。"
+                else:
+                    jack = "外へ出ようか。"
+                return (
+                    ("ジャック", jack),
+                    ("ヒューズ", "うん。足元に気をつけてね。"),
+                )
             return (
                 ("ジャック", "まず巨木の周りの防除。それからフジさんと水源、だね。"),
                 ("ヒューズ", "ええ。済んだ所は私も覚えておくわ。何度も回らなくて大丈夫よ。"),

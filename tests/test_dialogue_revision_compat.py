@@ -1,18 +1,32 @@
 """The revision must not invalidate a cursor saved part-way through a counter session."""
 
 from itertools import product
+from pathlib import Path
 
 import pytest
 
-from drift_with_me.save_state import legacy_counter_dialogue, restore_counter
+from drift_with_me.office import OfficePrototype
+from drift_with_me.save_state import decode, legacy_counter_dialogue, restore_counter
 from drift_with_me.week_cycle import WorkWeek, load_week_office
 
-WEEKS_WITH_STORED_COUNTER = ((6, 4), (7, 2), (7, 3), (7, 4), *product((8,), range(1, 5)))
+WEEKS_WITH_REVISED_COUNTER = (
+    (6, 1),
+    (6, 3),
+    (6, 4),
+    (7, 2),
+    (7, 3),
+    (7, 4),
+    *product((8,), range(1, 5)),
+)
 
 
-@pytest.mark.parametrize("month,week", WEEKS_WITH_STORED_COUNTER)
+@pytest.mark.parametrize("month,week", WEEKS_WITH_REVISED_COUNTER)
 def test_revised_counter_accepts_saved_previous_text(month, week):
-    office = load_week_office(WorkWeek(month, week))
+    office = (
+        OfficePrototype.load()
+        if (month, week) == (6, 1)
+        else load_week_office(WorkWeek(month, week))
+    )
     aliases = legacy_counter_dialogue()
     hit = 0
     for index, case in enumerate(office.cases):
@@ -54,3 +68,26 @@ def test_shared_questions_keep_their_approved_case_and_week_variants():
     ):
         office = load_week_office(WorkWeek(8, week))
         assert phrase in office.cases[0].questions[0].visitor_reply
+
+
+@pytest.mark.parametrize(
+    "filename,week_no,active_count,pending,expected",
+    [
+        ("prechange-w2-yoake-mid.json", 2, 1, ["OFF-JUL-W2-YOAKEanswer1"], "手続きの窓口"),
+        ("prechange-w3-survey-mid.json", 3, 2, [], "変色があった辺り"),
+    ],
+)
+def test_real_previous_public_build_save_keeps_counter_cursor(
+    filename, week_no, active_count, pending, expected
+):
+    # Synthetic gameplay saves encoded by the previous published code (8097709).
+    path = Path(__file__).parent / "fixtures" / "dialogue_saves" / filename
+    week, offices, *_ = decode(path.read_text(encoding="utf-8"))
+    assert week == WorkWeek(7, week_no)
+    office = offices[week]
+    assert office.current_session.active_dialogue_line_count == active_count
+    assert [step.step_id for step in office.current_session.pending_dialogue_steps] == pending
+    assert expected in office.active_dialogue_lines()[0].text
+    if pending:
+        assert office.advance_dialogue_step()
+        assert "そちらで聞いてみます" in office.active_dialogue_lines()[0].text

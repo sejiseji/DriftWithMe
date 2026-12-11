@@ -303,10 +303,14 @@ def test_august_week1_report_states_sightings_not_population_trends():
     for site in sorted(SITES):
         sight(app, site)
 
-    assert enter_august_report(app)[0] == (
+    report = enter_august_report(app)
+    assert report[0] == (
         "ジャック",
         "幼体は三か所にいました。南東ではウニもウミウシも見ました。",
     )
+    assert "幼体がいた場所と、装置があった場所を比べてみよう" in report[1][1]
+    assert "薬剤" not in "".join(text for _, text in report)
+    assert "まだ分からん" in report[2][1]
 
 
 @pytest.mark.parametrize("use_assist", [False, True])
@@ -374,5 +378,57 @@ def test_august_week3_briefing_and_report_follow_rain_and_the_same_sites():
 
     assert enter_august_report(app) == (
         ("ジャック", "雨でも、三か所とも群れが出ていました。全部、追い払いました。"),
-        ("エトウ", "雨でも出よったか。薬剤の影響が残っとるかもしれんが、それだけでは分からんな。"),
+        ("エトウ", "雨でも出たか。あの装置と関係あるかは、まだ決めつけられんな。"),
     )
+
+
+@pytest.mark.parametrize("week", [1, 2, 3])
+@pytest.mark.parametrize(
+    "completed,expected",
+    [
+        (0, "いったん戻ろうか。見回りはまた続けよう。"),
+        (1, "見た分だけ先にまとめようか。"),
+        (3, "そろそろ戻ろうか。忘れないうちに書いておきたいな。"),
+    ],
+)
+def test_august_return_reflects_field_progress(week, completed, expected):
+    from test_august_wave1 import complete_week
+
+    app, _ = august_app()
+    for _ in range(1, week):
+        complete_week(app)
+        assert app.begin_next_week()
+        app.update_week_transition(0.56)
+        app.update_week_transition(4)
+        app.week_input_wait_for_release = False
+        app.office.begin_current_case()
+    assert app.work_week == WorkWeek(8, week)
+    dispatch(app)
+    for site in sorted(SITES)[:completed]:
+        if week == 1:
+            sight(app, site)
+        else:
+            assert app.record_august_site(site, "swarm")
+    assert app.return_august()
+    assert app.field_transition.lines[0] == ("ジャック", expected)
+    assert app.office.august_progress.phase == ("report" if completed == 3 else "office")
+
+
+def test_northeast_sighting_reply_uses_the_nearby_cover_before_any_other_site():
+    from drift_with_me.august_sightings import EXIT_COVERS
+    from drift_with_me.config import load_data_json
+
+    app, _ = august_app()
+    dispatch(app)
+    site = "northeast"
+    cover = app.world.object_by_id(EXIT_COVERS[site])
+    assert cover.id == "tree_11"
+    app.model.player.x, app.model.player.z = load_data_json("swarm_config.json")["sites"][site]
+    assert app.update_august_sightings(0)
+    for _ in range(14):
+        assert app.update_august_sightings(0.1)
+    assert app.advance_august_sighting()
+    assert not app.office.august_progress.sites
+    owner, conversation = app.active_field_dialogue()
+    assert owner == "august_sighting" and conversation.index == 1
+    assert conversation.lines[1] == ("ヒューズ", "ええ。あの木の陰に隠れたわ。")

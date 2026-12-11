@@ -61,11 +61,11 @@ REPORTS = {
         ),
         (
             SUPERVISOR_NAME,
-            "薬剤を撒いとった機材は、もう引き上げたはずじゃが……どこかに残っとるんかのう。",
+            "装置は引き上げたんじゃが……幼体がいた場所と、装置があった場所を比べてみようか。",
         ),
         (
             SUPERVISOR_NAME,
-            "いや、まだ分からんな。幼体を見た場所は、引き続き見ていこう。",
+            "まだ分からんことが多いけぇ、幼体を見た場所は引き続き見ていこう。",
         ),
     ),
     2: (
@@ -79,7 +79,7 @@ REPORTS = {
         ("ジャック", "雨でも、三か所とも群れが出ていました。全部、追い払いました。"),
         (
             SUPERVISOR_NAME,
-            "雨でも出よったか。薬剤の影響が残っとるかもしれんが、それだけでは分からんな。",
+            "雨でも出たか。あの装置と関係あるかは、まだ決めつけられんな。",
         ),
     ),
 }
@@ -324,13 +324,27 @@ class AugustMixin:
         p.phase = "office" if self.work_week.number == 4 else "report" if p.ready else "office"
         if not self.save_august(before):
             return False
-        self.field_transition = FieldTransition(
-            "back",
-            (
+        if self.work_week.number == 4:
+            lines = (
+                ("ジャック", "いったん戻ろうか。"),
+                ("ヒューズ", "ええ。また歩きたくなったら来ましょう。"),
+            )
+        elif not p.sites:
+            lines = (
+                ("ジャック", "いったん戻ろうか。見回りはまた続けよう。"),
+                ("ヒューズ", "ええ。今日は無理しなくていいわ。"),
+            )
+        elif not p.ready:
+            lines = (
+                ("ジャック", "見た分だけ先にまとめようか。"),
+                ("ヒューズ", "ええ。残りはまた来たときにね。"),
+            )
+        else:
+            lines = (
                 ("ジャック", "そろそろ戻ろうか。忘れないうちに書いておきたいな。"),
                 ("ヒューズ", "ええ。思い出せないところがあったら、私にも聞いてね。"),
-            ),
-        )
+            )
+        self.field_transition = FieldTransition("back", lines)
         self.clear_world_input_latches()
         self.model.cancel_auto_move()
         return True

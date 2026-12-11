@@ -653,7 +653,7 @@ def test_lamel_damage_first_does_not_claim_the_forest_is_undamaged() -> None:
     assert office.classify(Classification.FIELD_CHECK)
 
 
-def test_traveling_hero_keeps_the_referral_gate_and_revised_directions() -> None:
+def test_traveling_hero_keeps_the_referral_gate_and_tokyo_joke() -> None:
     office = OfficePrototype.load()
     office.current_index = 3
     office.begin_current_case()
@@ -668,8 +668,10 @@ def test_traveling_hero_keeps_the_referral_gate_and_revised_directions() -> None
     assert office.supervisor_advice() == "あまり刺激せず、適切な窓口へ誘導しよう。"
     assert office.classify(Classification.REFER_OTHER)
     drain_office_dialogue(office)
-    route = next(line.text for line in session.dialogue if "東京都" in line.text)
-    assert all(place in route for place in ("津山駅", "終点岡山", "インフォメーションセンター"))
+    route = next(line.text for line in session.dialogue if "本局でしたら東京" in line.text)
+    assert "庁舎管理の担当へご案内" in route
+    assert not any("新幹線" in line.text or "津山駅" in line.text for line in session.dialogue)
+    assert any("この建物と本局の住所について聞く" in line.text for line in session.dialogue)
     assert session.state == CaseState.REFERRED
     assert office.prepare_field_task() is None
 
