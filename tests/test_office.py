@@ -34,13 +34,13 @@ from field_transition_helpers import finish_travel
 
 ROOT = Path(__file__).resolve().parents[1]
 OFFICE_PORTRAIT_HASHES = {
-    "succubus_green": "eabcdeaddd942865cfbbf3a47d508d4b2ba7e0e6a0b863869a09577ddfbe4a3c",
+    "succubus_green": "87ef1696e4a4b8eaf4a2229354dce2023468bf5d01041b57001059dc7567246d",
     "tired_gray_oldman": "5c22b1b9deebc78a3c64c92206c8df23974b8e1620ccde1ac739e6e180715332",
     "nervous_elf_woodsman": "6197d58204fac11c61845356c214018db23136edf3bf755695536c5396885159",
     "smug_blond_hero": "463210229aff8772f0e1cb0757b6b89d0ab05fca12a441716edc4714df21f572",
 }
 OFFICE_PORTRAIT_SMILE_HASHES = {
-    "succubus_green_smile": ("ab5ae3d6a35303333165c3bbf68d6adecf78db4609a235d96e6ed1df616de231"),
+    "succubus_green_smile": ("c55e70b718313f784e729ec7febcdcf1be7199a83feea8f29d9c9bbe7af488c1"),
     "tired_gray_oldman_smile": ("611808965bda0cf2b3f4be9a6cb476286a87d74ed04aa2f17386423fd468b1bc"),
     "nervous_elf_woodsman_smile": (
         "8347fec1a718f68b1f98798998106dfc3cfaaf64b90acd17163c92a0d44fd9a2"

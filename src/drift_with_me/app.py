@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from drift_with_me import config, wind_life
+from drift_with_me import config, office_jack_nod, wind_life
 from drift_with_me.audio import AudioEngine
 from drift_with_me.august import AugustMixin
 from drift_with_me.august_patrol import PatrolMixin
@@ -190,10 +190,12 @@ class WaterStudyJackFloat:
 
 @dataclass
 class OfficeDialoguePlayback:
-    signature: tuple[str, tuple[tuple[str, str, str | None], ...]] | None = None
+    signature: tuple[str, tuple[tuple[str, str, str | None], ...], bool] | None = None
     pages: tuple[tuple[OfficeDialogueLine, ...], ...] = ()
     page_index: int = 0
     revealed_chars: float = 0.0
+    jack_nod_page: int | None = None
+    jack_nod_started_at: float | None = None
 
 
 @dataclass(frozen=True)
@@ -1231,6 +1233,9 @@ class DriftWithMeApp(
             accepted = self.select_office_answer_reference(question.question_id)
         else:
             accepted = self.office.ask_question(question.question_id)
+            cue = (session.case_id, question.question_id)
+            if accepted and cue in office_jack_nod.QUESTION_TURNS:
+                self.arm_office_jack_nod()
         feedback = getattr(getattr(self, "audio", None), "play_office_feedback", None)
         if accepted and feedback is not None:
             feedback("question")
@@ -1238,7 +1243,13 @@ class DriftWithMeApp(
 
     def classify_office_case(self, classification: Classification) -> bool:
         self.office.last_classification_result = None
+        case = self.office.current_case
+        session = self.office.current_session
+        cues = office_jack_nod.SCRIPT_TURNS.get(case.case_id, ()) if case else ()
+        unseen_cues = set(cues) - session.completed_dialogue_turn_ids if session else set()
         accepted = self.office.classify(classification)
+        if accepted and session and unseen_cues & session.completed_dialogue_turn_ids:
+            self.arm_office_jack_nod()
         verdict = self.office.last_classification_result
         feedback = getattr(getattr(self, "audio", None), "play_office_feedback", None)
         if verdict is not None and feedback is not None:
@@ -1320,6 +1331,8 @@ class DriftWithMeApp(
             playback.pages = ()
             playback.page_index = 0
             playback.revealed_chars = 0.0
+            playback.jack_nod_page = None
+            playback.jack_nod_started_at = None
             return playback
 
         reporting = self.office_story_report_active()
@@ -1362,6 +1375,8 @@ class DriftWithMeApp(
         playback.pages = tuple(pages)
         playback.page_index = 0
         playback.revealed_chars = 0.0
+        playback.jack_nod_page = None
+        playback.jack_nod_started_at = None
         return playback
 
     def begin_office_consultation(self) -> bool:
@@ -1489,6 +1504,32 @@ class DriftWithMeApp(
             for index, line in enumerate(lines)
         )
 
+    def arm_office_jack_nod(self) -> None:
+        playback = self.sync_office_dialogue_playback()
+        # Cue at the end of Jack's own line, even if the visitor speaks next.
+        # A document or other authored gesture keeps its own animation.
+        for index, page in enumerate(playback.pages):
+            if not page or page[0].speaker not in {"Jack", "ジャック"}:
+                continue
+            if any(line.visual_action for line in page):
+                return
+            next_page = playback.pages[index + 1 : index + 2]
+            if next_page and next_page[0][0].speaker == page[0].speaker:
+                continue
+            playback.jack_nod_page = index
+            playback.jack_nod_started_at = None
+            return
+
+    def maybe_start_office_jack_nod(
+        self, playback: OfficeDialoguePlayback, character_count: int
+    ) -> None:
+        if (
+            playback.page_index == playback.jack_nod_page
+            and playback.jack_nod_started_at is None
+            and int(playback.revealed_chars) >= character_count
+        ):
+            playback.jack_nod_started_at = float(getattr(self, "presentation_time", 0.0))
+
     def update_office_dialogue_playback(self, elapsed: float) -> None:
         if getattr(self, "screen", None) == AppScreen.PAUSE:
             return
@@ -1502,6 +1543,7 @@ class DriftWithMeApp(
             float(character_count),
             playback.revealed_chars + max(0.0, elapsed) * OFFICE_DIALOGUE_CHARS_PER_SEC,
         )
+        self.maybe_start_office_jack_nod(playback, character_count)
         reveal_audio = getattr(getattr(self, "audio", None), "play_dialogue_reveal", None)
         if reveal_audio is not None:
             reveal_audio(page, previously_revealed, int(playback.revealed_chars), elapsed)
@@ -1542,24 +1584,43 @@ class DriftWithMeApp(
         character_count = sum(len(line.text) for line in page)
         if int(playback.revealed_chars) < character_count:
             playback.revealed_chars = float(character_count)
+            self.maybe_start_office_jack_nod(playback, character_count)
             return True
         if playback.page_index + 1 >= len(playback.pages):
             if self.office_story_report_active():
                 if self.august_active():
-                    return self.advance_august_report()
-                return (
-                    self.advance_week4_dialogue()
-                    if self.week4_active()
-                    else self.advance_week3_dialogue()
-                )
+                    advanced = self.advance_august_report()
+                elif self.week4_active():
+                    advanced = self.advance_week4_dialogue()
+                else:
+                    advanced = self.advance_week3_dialogue()
+                if advanced and self.office_story_report_active():
+                    _lines, index = self.office_story_report()
+                    week = self.work_week
+                    if (week.month, week.number, index) in office_jack_nod.REPORT_TURNS:
+                        self.arm_office_jack_nod()
+                return advanced
             if self.week4_active() and self.office.week4_progress.follow_index is not None:
                 return self.advance_week4_follow()
             if getattr(self, "office_consultation", None) is not None:
                 self.end_office_consultation()
                 return True
+            # Arm only on live entry to the authored turn, not on a resumed save,
+            # a redisplay of a page, or opening the answer reference.
+            session = self.office.current_session
+            nod = False
+            if session is not None and session.pending_dialogue_steps:
+                step_id = session.pending_dialogue_steps[0].step_id
+                nod = (
+                    step_id in office_jack_nod.SCRIPT_TURNS.get(session.case_id, ())
+                    and step_id not in session.completed_dialogue_turn_ids
+                )
             if not self.office.advance_dialogue_step():
                 return False
-            self.sync_office_dialogue_playback()
+            if nod:
+                self.arm_office_jack_nod()
+            else:
+                self.sync_office_dialogue_playback()
             return True
         if self.week4_active() and self.office.week4_progress.follow_index is not None:
             return self.advance_week4_follow()
@@ -4660,7 +4721,9 @@ class DriftWithMeApp(
             return OFFICE_SUPERVISOR_TEXT_COLOR
         return 10 if line.visitor else 7
 
-    def office_jack_portrait_rect(self, *, reading: bool = False) -> Rect | None:
+    def office_jack_portrait_rect(
+        self, *, reading: bool = False, portrait_time: float | None = None
+    ) -> Rect | None:
         content = self.office_dialogue_content_rect()
         line_height = content.height / OFFICE_DIALOGUE_LINES_PER_PAGE
         style = self.office_text_style(
@@ -4679,7 +4742,12 @@ class DriftWithMeApp(
         player = self.runtime.raw["player"]
         world_amplitude = abs(float(player["visual_hover_amplitude"])) / 2.0
         amplitude = min(world_amplitude, 1.0, max(0.0, (max_top - min_top - 1) / 2.0))
-        hover = jack_idle_hover(player, float(getattr(self, "presentation_time", 0.0)))
+        now = (
+            float(getattr(self, "presentation_time", 0.0))
+            if portrait_time is None
+            else portrait_time
+        )
+        hover = jack_idle_hover(player, now)
         mean_hover = (
             float(player["visual_hover_base"]) * float(player["visual_hover_amplitude"]) / 2.0
         )
@@ -4704,8 +4772,28 @@ class DriftWithMeApp(
             asset = assets.get(str(configured_assets["player_front_blink_asset"])) or asset
         if asset is None:
             return
-        rect = self.office_jack_portrait_rect(reading=reading)
+        playback = getattr(self, "office_dialogue_playback", None)
+        nod_at = playback.jack_nod_started_at if playback is not None else None
+        pose = None
+        if (
+            not reading
+            and nod_at is not None
+            and playback.page_index == playback.jack_nod_page
+            and getattr(self, "office_consultation", None) is None
+            and page is self.office_dialogue_current_page(playback)
+        ):
+            now = float(getattr(self, "presentation_time", 0.0))
+            pose = office_jack_nod.pose_index(now - nod_at)
+        rect = self.office_jack_portrait_rect(
+            reading=reading, portrait_time=nod_at if pose is not None else None
+        )
         if rect is None:
+            return
+        if pose is not None:
+            poses = getattr(self, "_office_jack_nod_poses", None)
+            if poses is None:
+                poses = self._office_jack_nod_poses = office_jack_nod.load_poses(self.pyxel)
+            self.pyxel.blt(int(rect.x), round(rect.y), poses[pose], 0, 0, 32, 32, colkey=0)
             return
         frame = asset.frame()
         if reading:

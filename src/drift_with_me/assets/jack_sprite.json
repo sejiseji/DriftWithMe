@@ -3909,10 +3909,10 @@
         {
           "id": "idle_00",
           "path": "Mina_116_normal.hex",
-          "source_hash": "eabcdeaddd942865cfbbf3a47d508d4b2ba7e0e6a0b863869a09577ddfbe4a3c"
+          "source_hash": "87ef1696e4a4b8eaf4a2229354dce2023468bf5d01041b57001059dc7567246d"
         }
       ],
-      "source_hash": "eabcdeaddd942865cfbbf3a47d508d4b2ba7e0e6a0b863869a09577ddfbe4a3c",
+      "source_hash": "87ef1696e4a4b8eaf4a2229354dce2023468bf5d01041b57001059dc7567246d",
       "render_mode": "screen_space_portrait",
       "source_policy": "off001_mina_portrait_states_116_approved_v1_0",
       "ui_role": "office_visitor_portrait"
@@ -4269,10 +4269,10 @@
         {
           "id": "smile_00",
           "path": "Mina_116_smile_closed.hex",
-          "source_hash": "ab5ae3d6a35303333165c3bbf68d6adecf78db4609a235d96e6ed1df616de231"
+          "source_hash": "c55e70b718313f784e729ec7febcdcf1be7199a83feea8f29d9c9bbe7af488c1"
         }
       ],
-      "source_hash": "ab5ae3d6a35303333165c3bbf68d6adecf78db4609a235d96e6ed1df616de231",
+      "source_hash": "c55e70b718313f784e729ec7febcdcf1be7199a83feea8f29d9c9bbe7af488c1",
       "render_mode": "screen_space_portrait",
       "source_policy": "off001_mina_portrait_states_116_approved_v1_0",
       "ui_role": "office_visitor_portrait_smile"
@@ -6303,22 +6303,22 @@
       "projection_mode": "upright_height_billboard_v1",
       "flip_policy": "none",
       "animation": "reactive_pose_set",
-      "source_hash": "50acb1729e65d897fa4e3ce728632fac1874626a30b08ce40abf6fb3d74d9da6",
+      "source_hash": "deeec50a2887849cfafa036fcc02c8f2490b645be7d5ecb3aea44a95fa743f85",
       "frames": [
         {
           "id": "normal",
           "path": "AugustNPC_mina_v2_64_normal.hex",
-          "source_hash": "fe8e35c3c879fe59e182184b6e493c417e3c774c0aa65d20993a1bc36417b722"
+          "source_hash": "65f791d96baaadcd3d4ffded53a156f617aae1db6c49fb6fa94e0ca19727ac95"
         },
         {
           "id": "look_left",
           "path": "AugustNPC_mina_v2_64_look_left.hex",
-          "source_hash": "3d819e6b4c451fafa434d3b0da8faa2daa172d8327118d15cf8368e1bdbcdc96"
+          "source_hash": "195bac7b096dd7d13f4bc5a358f34cbb1675be99b002883f616020e5b00646ec"
         },
         {
           "id": "look_right",
           "path": "AugustNPC_mina_v2_64_look_right.hex",
-          "source_hash": "4c968908aefe2a4d1076975fea18dd90d7d5011035140f9f30ec6311dcd75d21"
+          "source_hash": "20a5b9297d2c6cf24c8e2db26eee256824859d9457f91d1484e65c07cee9e44f"
         }
       ]
     },
@@ -7276,20 +7276,20 @@
         {
           "id": "normal",
           "path": "w4_mina_dialogue_normal_232.hex",
-          "source_hash": "bbe5cca43b93b69cfab0704700d9e53447b133bac8fb1a389bd5014d3f019d52"
+          "source_hash": "dadc70d0f26629dd404aa807ed6f09d4dc7a63842505980d61396a19a3072ceb"
         },
         {
           "id": "half",
           "path": "w4_mina_dialogue_normal_232_half.hex",
-          "source_hash": "0138ec73b232398901fb97d57571ebb2fc87aeca6f5a3d9e91f419e2fc8c6ca4"
+          "source_hash": "2e3b628041f7f380433e61decf46853402e5c4a4c6be8595a32fe75baa601440"
         },
         {
           "id": "closed",
           "path": "w4_mina_dialogue_normal_232_closed.hex",
-          "source_hash": "b95bd8d9c71ef25b4d123e5200f07ddbcfbd4cec8aa4035ead5608bcc359cd5b"
+          "source_hash": "1e9c5718147ed5042ca57fc4b07ecd6fe506cc522ed11b3bac4e78197855ef06"
         }
       ],
-      "source_hash": "63bcce0a4f59a866d9c0fa9ba33aade4f5d91e8363abaa72cb3b3748a39ffb79",
+      "source_hash": "ecf405d2b53d615813b3b6aa902d7bab588b929ecaacaad4bd977cb2db789889",
       "render_mode": "screen_space_portrait",
       "source_policy": "w4_dialogue_detail_blink_v1",
       "ui_role": "w4_patrol_portrait",
@@ -7336,20 +7336,20 @@
         {
           "id": "normal",
           "path": "w4_mina_dialogue_smile_232.hex",
-          "source_hash": "9c32774bd4a8e92632d2f02e05864c3c29b73ee8030c407bbfbcc16bd1fab1b2"
+          "source_hash": "2bd73511b5251d3ceaac7210ca4ee485d62fe30a47448cb4c65961abc58c6545"
         },
         {
           "id": "open",
           "path": "w4_mina_dialogue_smile_232_open.hex",
-          "source_hash": "47be4838a74c22b55ad7e01b30b074596b28eb8470223ebf57ee995ed433ac02"
+          "source_hash": "00c6fdd90fd5b87006fc1f6941af91a2f2599fb758ea9b164ac9e8b5d8b1755e"
         },
         {
           "id": "half",
           "path": "w4_mina_dialogue_smile_232_half.hex",
-          "source_hash": "591cbbb98cb73af3156d079d9db51dddb6c018a59e5ef386668fba663f3980e2"
+          "source_hash": "2c626521b3b07fc176456208a2e424757614cba1e236e3c1d6a7b7e2c82501b9"
         }
       ],
-      "source_hash": "58f86822833b179ed89fb6499111f09f2f693bb2356cfc313176cf605e8be997",
+      "source_hash": "f4fe4e8890fcddd6a2c3fe540670efd4d90c46f8731a4ebd8375b9563d28a245",
       "render_mode": "screen_space_portrait",
       "source_policy": "w4_dialogue_detail_blink_v1",
       "ui_role": "w4_patrol_portrait",

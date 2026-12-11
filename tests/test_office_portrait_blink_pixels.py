@@ -57,32 +57,32 @@ APPROVED_POSE_HASHES = {
         "succubus_green",
         False,
         "open",
-    ): "eabcdeaddd942865cfbbf3a47d508d4b2ba7e0e6a0b863869a09577ddfbe4a3c",
+    ): "87ef1696e4a4b8eaf4a2229354dce2023468bf5d01041b57001059dc7567246d",
     (
         "succubus_green",
         False,
         "half",
-    ): "fe6d5842f860a3505d3403637907f9391c9d520be3b9c8070a73e597cc3e5962",
+    ): "e3f935d2fa29cf24175bd93f1f828b04b6dee00829c43ea166aa93dabe471da2",
     (
         "succubus_green",
         False,
         "closed",
-    ): "17ebdd0c712dd0086fee80a9af93f7c7220677a0384996369c51cb08d2e7888c",
+    ): "0bb04a2f7c4797af9fb665219c36a5e7dc7a13e3a3bc232f50cbe8f48414811d",
     (
         "succubus_green",
         True,
         "open",
-    ): "dabf2d6f138e37be2c06a15cf8896d5a16172f7c75ad022e47c9f449d26b2028",
+    ): "f470c6ccc261ee751cd768e8033d820b4b1c27efe2a45c13058250d389c8c582",
     (
         "succubus_green",
         True,
         "half",
-    ): "d3d56bf1a059cb1c0083d68485b71afef301b5a98d467cc4b547754d31b22ad3",
+    ): "1d2ff510923fd99676fb5ca7f9a6cdff3f1fc0b0eef93130a82e67a66e805a53",
     (
         "succubus_green",
         True,
         "closed",
-    ): "ab5ae3d6a35303333165c3bbf68d6adecf78db4609a235d96e6ed1df616de231",
+    ): "c55e70b718313f784e729ec7febcdcf1be7199a83feea8f29d9c9bbe7af488c1",
     (
         "tired_gray_oldman",
         False,
