@@ -250,11 +250,11 @@ class AugustMixin:
             WorkWeek(8, n) for n in (1, 2, 3, 4)
         } and hasattr(self.office, "august_progress")
 
-    def save_august(self, previous):
+    def save_august(self, previous, *, retry=False):
         from drift_with_me.save_state import snapshot
 
         data = snapshot(self)
-        if self.progress_store.write(data):
+        if self.progress_store.write_transaction(data, retry=retry):
             self.last_checkpoint = data
             self.august_error = ""
             return True
@@ -504,7 +504,9 @@ class AugustMixin:
 
         if self.august_active() and self.work_week.number == 1:
             p = self.office.august_progress
-            if self.august_sighting_dialogue_ready():
+            if getattr(self, "sighting_retry_site", None):
+                self.draw_collectible_save_retry()
+            elif self.august_sighting_dialogue_ready():
                 self.draw_field_conversation(
                     FieldConversation(
                         "august_" + p.pending_sighting, LINES[p.pending_sighting], p.sighting_index
@@ -529,6 +531,44 @@ class AugustMixin:
         if model is not None and (locked or getattr(model, "sighting_locked", False)):
             model.set_sighting_lock(locked)
         return locked
+
+    def begin_sighting(self, site, *, retry=False):
+        before = deepcopy(self.office)
+        p = self.office.august_progress
+        p.pending_sighting = site
+        p.sighting_index = 0
+        self.august_sighting_wait_release = True
+        self.model.cancel_auto_move()
+        self.model.reset_manual_velocity()
+        self.clear_world_input_latches()
+        if not self.save_august(before, retry=retry):
+            # UI state only: no sighting, enemy lock or playback until committed.
+            self.sighting_retry_site = site
+            return
+        self.sighting_retry_site = None
+        self.sync_august_sighting_lock()
+        self.august_seen_cue = None
+        self.august_crossing = (site, 0.0)
+
+    def update_sighting_retry(self, site):
+        if self.august_sighting_wait_release:
+            if not self.travel_input_held():
+                self.august_sighting_wait_release = False
+        elif self.key_pressed("KEY_ESCAPE", "KEY_X") or self.mouse_pressed_in(
+            self.site_cancel_rect()
+        ):
+            # Leave the radius before triggering again, so Cancel returns control.
+            # Allow the next normal save to try the backend, without writing on cancel.
+            self.progress_store.reopen_after_write_failure()
+            self.sighting_skip_site = site
+            self.sighting_retry_site = None
+            self.field_input_wait_for_release = True
+            self.clear_world_input_latches()
+        elif self.key_pressed("KEY_RETURN", "KEY_Z", "KEY_SPACE", "KEY_E") or self.mouse_pressed_in(
+            self.collectible_retry_rect()
+        ):
+            self.begin_sighting(site, retry=True)
+        return True
 
     def update_august_sightings(self, elapsed):
         import math
@@ -556,22 +596,16 @@ class AugustMixin:
                 or getattr(self, "first_sight_conversation", None)
             ):
                 return False
+            if retry_site := getattr(self, "sighting_retry_site", None):
+                return self.update_sighting_retry(retry_site)
             for site, (x, z) in load_data_json("swarm_config.json")["sites"].items():
-                if (
-                    site not in p.sites
-                    and math.hypot(self.model.player.x - x, self.model.player.z - z) <= 36
-                ):
-                    before = deepcopy(self.office)
-                    p.pending_sighting = site
-                    p.sighting_index = 0
-                    if self.save_august(before):
-                        self.sync_august_sighting_lock()
-                        self.august_seen_cue = None
-                        self.august_crossing = (site, 0.0)
-                        self.august_sighting_wait_release = True
-                        self.model.cancel_auto_move()
-                        self.model.reset_manual_velocity()
-                        self.clear_world_input_latches()
+                nearby = math.hypot(self.model.player.x - x, self.model.player.z - z) <= 36
+                if site == getattr(self, "sighting_skip_site", None):
+                    if not nearby:
+                        self.sighting_skip_site = None
+                    continue
+                if nearby and site not in p.sites:
+                    self.begin_sighting(site)
                     return True
             return False
         crossing = getattr(self, "august_crossing", None)
@@ -615,7 +649,7 @@ class AugustMixin:
             p.pending_sighting = None
             p.sighting_index = 0
             p.sighting_cue_complete = False
-        if not self.save_august(before):
+        if not self.save_august(before, retry=True):
             return False
         if p.pending_sighting is None:
             self.august_seen_cue = None

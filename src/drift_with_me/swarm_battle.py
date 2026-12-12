@@ -140,13 +140,18 @@ class SwarmBattle:
         self.capture_elapsed = 0
         self.enter("bound", "全体捕縛！")
 
+    def finish_costs(self):
+        s = self.settings
+        return (
+            s.finish_water if "slug" in self.kinds else 0,
+            s.finish_energy if "urchin" in self.kinds else 0,
+        )
+
     def finish(self):
         if self.phase != "finish_wait":
             return
-        s = self.settings
         # Atomic preflight before either species dies; repeated input cannot pay twice.
-        water = s.finish_water if "slug" in self.kinds else 0
-        energy = s.finish_energy if "urchin" in self.kinds else 0
+        water, energy = self.finish_costs()
         if self.energy < energy:
             self.retreat(ENERGY_SHORT)
         elif self.water < water:

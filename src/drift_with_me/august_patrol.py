@@ -370,6 +370,10 @@ class PatrolMixin:
             self.draw_office_text_in_rect(self.collectible_retry_rect(), "もう一度 →", 10)
             return
         n = BY_ID[c.target_id]
+        speaker, _ = c.lines[c.index]
+        if n.key in {"morris", "ruby"} and len(c.lines) > 1:
+            # Keep the giver in view while Jack thanks her.
+            n = BY_ID["aug_patrol_morris" if speaker == "モリス" else "aug_patrol_ruby"]
         if n.large:
             self.draw_field_character_portrait(W4_LARGE_DIALOGUE_PORTRAITS.get(n.key, n.portrait))
         else:
@@ -381,7 +385,6 @@ class PatrolMixin:
             self.draw_office_portrait(self.office_rect(44, 52, 66, 66), portrait, **options)
         panel = self.office_rect(40, 126, 432, 100)
         self.draw_panel_frame(panel, fill=0, inner=12)
-        speaker, text = c.lines[c.index]
         self.draw_office_text_in_rect(self.office_rect(50, 133, 300, 18), speaker, 12)
         self.draw_field_dialogue_text(self.office_rect(50, 154, 300 if n.large else 400, 48), c, 7)
         if c.index + 1 < len(c.lines):

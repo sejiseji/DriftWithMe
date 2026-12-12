@@ -77,7 +77,7 @@ def observation_conversation(
         return {
             "tap_stopped": (("ジャック", "水はまだ止まっているね。"),),
             "maintenance_unit": (("ヒューズ", "同じ区間で測定を続けているわ。"),),
-            "observation_post": (("ジャック", "柱の様子は、さっき記録したとおりだね。"),),
+            "observation_post": (("ジャック", "柱の様子は、記録したとおりだね。"),),
         }.get(target_id, ())
     if target_id == "tap_stopped":
         lines = [

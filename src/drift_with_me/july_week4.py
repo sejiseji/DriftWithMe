@@ -369,13 +369,13 @@ class JulyWeek4Mixin:
             and self.office.week4_progress.phase == "report"
         )
 
-    def save_week4(self, previous, previous_week3=None):
+    def save_week4(self, previous, previous_week3=None, *, retry=False):
         if getattr(self, "week_debug_active", False):
             return True
         from drift_with_me.save_state import snapshot
 
         data = snapshot(self)
-        if self.progress_store.write(data):
+        if self.progress_store.write_transaction(data, retry=retry):
             self.last_checkpoint = data
             self.week4_error = ""
             return True
@@ -409,7 +409,8 @@ class JulyWeek4Mixin:
             if old3:
                 old3.week3_progress.professor_handoff_pending = False
                 old3.week3_progress.professor_handoff_completed = True
-        if not self.save_week4(before, before3):
+        retry = case.case_id == HANDOFF and bool(getattr(self, "week4_error", ""))
+        if not self.save_week4(before, before3, retry=retry):
             return False
         self.office_focus = "questions"
         self.office_question_index = self.office_classification_index = 0
@@ -563,6 +564,14 @@ class JulyWeek4Mixin:
         self.office.week4_progress.phase = "field"
         return self.save_week4(before)
 
+    def week4_handoff_failed(self):
+        return (
+            getattr(self, "week4_error", "")
+            and self.office.current_case is not None
+            and self.office.current_case.case_id == HANDOFF
+            and self.office.current_session.state == CaseState.CLOSED_COUNTER
+        )
+
     def update_july_week4(self, elapsed):
         from drift_with_me.app import AppScreen
 
@@ -574,6 +583,13 @@ class JulyWeek4Mixin:
             return False
         p = self.office.week4_progress
         if self.screen == AppScreen.OFFICE:
+            if self.week4_handoff_failed():
+                self.clear_world_input_latches()
+                if self.key_pressed("KEY_RETURN", "KEY_Z") or self.mouse_pressed_in(
+                    self.office_footer_action_rect()
+                ):
+                    self.advance_week4_case()
+                return True
             if p.follow_index is not None and self.office_consultation is None:
                 self.begin_week4_follow(restoring=True)
             if p.phase == "done":
@@ -664,12 +680,29 @@ class JulyWeek4Mixin:
         if point:
             self.pyxel.circb(point.x, point.y, 5, 10)
 
+    def week4_return_guidance(self):
+        p = self.office.week4_progress
+        if p.fuji_seen:
+            return "あとは北東公園を見ておきましょう。"
+        if p.park_seen:
+            return "あとはフジさんに進み具合を聞きましょう。"
+        return "フジさんに話を聞いて、北東公園を見に行きましょう。"
+
     def draw_week4_overlay(self):
         from drift_with_me.app import AppScreen
 
         if not self.week4_active():
             return False
         p = self.office.week4_progress
+        if self.screen == AppScreen.OFFICE and self.week4_handoff_failed():
+            self.draw_office()
+            self.draw_panel_frame(self.office_dialog_rect(), fill=0, inner=5)
+            self.draw_office_section_title(self.office_dialog_rect(), "保存できません")
+            self.draw_office_wrapped_lines(
+                self.office_rect(144, 61, 216, 60), ("引き渡しをもう一度お試しください。",), 7
+            )
+            self.draw_office_button(self.office_footer_action_rect(), "再試行", 11)
+            return True
         if self.week4_office_report_active():
             self.draw_office()
             return True
@@ -678,8 +711,8 @@ class JulyWeek4Mixin:
             self.draw_panel_frame(self.office_dialog_rect(), fill=0, inner=5)
             self.draw_office_section_title(self.office_dialog_rect(), "公園の確認は継続中")
             self.draw_office_wrapped_lines(
-                self.office_rect(144, 84, 208, 64),
-                ("フジとの会話と、公園の現地確認が残っています。記録を保って外勤を再開できます",),
+                self.office_rect(144, 61, 216, 60),
+                (self.week4_return_guidance(),),
                 7,
             )
             self.draw_office_button(

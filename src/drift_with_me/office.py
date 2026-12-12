@@ -593,6 +593,9 @@ class OfficePrototype:
             or set(result.discovered_fact_ids) != {"bank_unsafe", "shade_no_seat", "hatch_present"}
         ):
             return False
+        # Danger is staged on a copy during travel. Commit it only with the accepted report.
+        if task.case_id == "OFF-PROT-003" and result.result_code == "INTERRUPTED":
+            session.field_progress.interrupted = True
         session.field_result = result
         session.state = CaseState.FIELD_RETURNED
         session.feedback = "結果を記録しました。"

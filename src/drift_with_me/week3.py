@@ -14,10 +14,11 @@ from drift_with_me.office import (
     parse_counter_script_definitions,
 )
 
+HATCH_ID = "jun_w2_old_hatch"
 KEY_ID = "jun_w3_old_key"
 KEY_POSITION = (954, 170)
 KEY_LINES = (
-    ("ジャック", "あ、鍵だ。さっきのふたに合うかな？"),
+    ("ジャック", "あ、鍵だ。あのふたに合うかな？"),
     ("ヒューズ", "札の番号が同じね。試す前に、ウラさんに見せましょう。"),
 )
 KEY_FIRST_LINES = (
@@ -100,6 +101,13 @@ class Week3Progress:
             )
         return LINES[target]
 
+    def cursor_context(self):
+        if HATCH_ID in self.positions and self.key_collected:
+            return "consulted" if self.key_consulted else "carrying"
+        if KEY_ID in self.positions and "hatch_matched" in self.facts:
+            return "number_known"
+        return None
+
     def begin(self, target):
         self.pending_completion = None
         if target == KEY_ID:
@@ -115,8 +123,11 @@ class Week3Progress:
                 self.pending_completion = None
                 return False
             self.key_seen = self.key_collected = True
+            self.positions.pop(HATCH_ID, None)
         else:
             self.facts.add(SITE_FACTS[target])
+            if target == HATCH_ID:
+                self.positions.pop(KEY_ID, None)
         self.positions.pop(target, None)
         self.pending_completion = None
         return True
@@ -181,7 +192,7 @@ class Week3Office(OfficePrototype):
         progress = self.site_progress
         if progress.key_collected:
             text = (
-                "点検口の近くで鍵を拾いました。札とふたに、同じ管理番号がついていました。"
+                "場所は記録どおりで、ふたの縁に草が。拾った鍵の札と、ふたの番号も同じでした。"
                 if "hatch_matched" in facts
                 else "古い鍵を拾いました。この札の番号、記録で見てもらえますか？"
             )
@@ -284,8 +295,9 @@ class Week3Office(OfficePrototype):
         if index == 4:
             if "hatch_matched" in self.site_progress.facts:
                 self.site_progress.reported.add("hatch_matched")
-            if self.site_progress.key_collected:
+            if self.site_progress.key_collected and not self.site_progress.key_consulted:
                 self.site_progress.key_consulted = True
+                self.site_progress.positions.pop(HATCH_ID, None)
             self.refresh_reports()
         elif index == 5:
             self.site_progress.reported.update(

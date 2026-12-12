@@ -48,11 +48,19 @@ def map_goals(app):
         )
     if task.case_id == "OFF-JUL-W3-SURVEY":
         p = office.week3_progress
-        small = (
-            Goal(f"小端末を回収 {len(p.recovered)}/2", len(p.recovered) == 2),
-            Goal("親機を停止して回収", p.parent_recovered),
-            Goal("造園の進み具合を聞く", p.fuji_seen, optional=True),
-        )
+        fuji = Goal("造園の進み具合を聞く", p.fuji_seen, optional=True)
+        if not p.found and not p.parent_seen and not p.parent_recovered:
+            leaves = Goal("葉の変色を調べる", False)
+            return leaves, (leaves, fuji)
+        small = ()
+        if p.found or p.recovered:
+            count = f" {len(p.recovered)}/2" if len(p.found) == 2 else ""
+            small += (Goal(f"小端末を回収{count}", p.found <= p.recovered),)
+        if p.parent_seen or p.parent_recovered:
+            small += (Goal("大きい装置を停止して回収", p.parent_recovered),)
+        if not p.parent_recovered and (len(p.found) < 2 or not p.parent_seen):
+            small += (Goal("ほかの装置を探す", False),)
+        small += (fuji,)
         done = p.parent_recovered
     elif task.case_id == "OFF-JUL-W2-RESEARCH":
         from drift_with_me.july_week2 import SITES

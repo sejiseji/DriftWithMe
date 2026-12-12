@@ -55,11 +55,12 @@ class EastSiteProgress:
     flowerbed_visit: dict[str, object] = field(default_factory=dict)
     swarm_progress: dict[str, list[str]] = field(default_factory=dict)
     collectibles: set[str] = field(default_factory=set)
+    counter_guides: set[str] = field(default_factory=set)
 
     def begin(self, target_id: str) -> tuple[tuple[tuple[str, str], ...], int]:
         self.pending_completion = None
         if SITE_FACTS[target_id] in self.facts:
-            return (("ジャック", "うん、さっき見たとおり。次を見に行こう。"),), 0
+            return (("ジャック", "ここはもう見たね。"),), 0
         lines = SITE_LINES[target_id]
         return lines, min(self.positions.get(target_id, 0), len(lines) - 1)
 

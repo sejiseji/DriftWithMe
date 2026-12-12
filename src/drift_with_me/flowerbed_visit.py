@@ -116,12 +116,18 @@ class FlowerbedVisitMixin:
         }[state.stage]
         if self.week2_active() and self.office.week2_progress.checked:
             if state.stage == "request":
+                from drift_with_me.july_week2 import SITES
+
+                checked = self.office.week2_progress.checked
+                replies = {5: "確認した場所もあります。残りを見て、記録をまとめます"}
+                if checked == set(SITES):
+                    replies[5] = "木陰の方ですね。次に見かけても、近づかずに知らせてください。"
+                    replies[7] = "作業中は私たちも気をつけます。先に花の並びを見ていただけますか。"
+                    replies[9] = "四か所は見てきました。今のお話も記録に添えますね。"
+                elif "jul_w2_obs_ne" in checked:
+                    replies[9] = "北東の広場は見てきました。今のお話も記録に添えますね。"
                 lines = tuple(
-                    (
-                        speaker,
-                        "確認した場所もあります。残りを見て、記録をまとめます" if i == 5 else text,
-                    )
-                    for i, (speaker, text) in enumerate(lines)
+                    (speaker, replies.get(i, text)) for i, (speaker, text) in enumerate(lines)
                 )
             elif state.stage == "thanks":
                 lines = (
