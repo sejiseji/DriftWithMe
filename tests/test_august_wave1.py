@@ -156,3 +156,9 @@ def test_missing_new_state_and_broken_history_are_rejected_without_changing_old_
     raw["august"]["phase"] = "field"
     with pytest.raises(ValueError):
         restore_office(raw, WorkWeek(8, 1))
+
+
+def test_marigold_description_stands_alone_without_previous_herbs():
+    from drift_with_me.collectibles import BY_ID
+
+    assert BY_ID["herb_flower"].description == "黄色と橙がきれいね。乾かしておきましょうか。"

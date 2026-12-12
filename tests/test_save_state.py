@@ -323,3 +323,53 @@ def test_native_unreadable_primary_is_preserved_until_confirmed_new_game(tmp_pat
     store.authorize_new_game()
     assert store.write(p)
     assert store.load() is not None
+
+
+def test_explicit_transaction_retry_preserves_session_until_durable_success():
+    storage = Storage()
+    store = ProgressStore(browser_storage=storage)
+    _, original = payload()
+    assert store.write(original)
+    candidate = deepcopy(original)
+    candidate["resources"]["energy"] = 12
+    storage.fail = True
+    assert not store.write_transaction(candidate)
+    assert not store.write_transaction(candidate, retry=True)
+    storage.fail = False
+    assert not store.write_transaction(candidate)
+    assert store.session == storage.items[SAVE_KEY] == encode(original)
+    assert store.write_transaction(candidate, retry=True)
+    assert store.session == storage.items[SAVE_KEY] == encode(candidate)
+
+
+def test_transaction_retry_never_bypasses_protection_or_initialization_failure():
+    storage = Storage()
+    store = ProgressStore(browser_storage=storage)
+    _, data = payload()
+    store.available = False
+    assert not store.write_transaction(data, retry=True)
+    assert not store.available and store.session is None and not storage.items
+    store.available = True
+    storage.fail = True
+    assert not store.write_transaction(data)
+    storage.fail = False
+    storage.items[SAVE_KEY] = "not a valid save"
+    assert not store.write_transaction(data, retry=True)
+    assert store.write_protected
+    assert not store.write_transaction(data, retry=True)
+    assert store.session is None and storage.items == {SAVE_KEY: "not a valid save"}
+
+
+def test_dismissing_failure_reopens_store_without_writing_pending_data():
+    storage = Storage()
+    store = ProgressStore(browser_storage=storage)
+    _, original = payload()
+    assert store.write(original)
+    candidate = deepcopy(original)
+    candidate["resources"]["energy"] = 13
+    storage.fail = True
+    assert not store.write_transaction(candidate)
+    storage.fail = False
+    store.reopen_after_write_failure()
+    assert store.available and store.session == storage.items[SAVE_KEY] == encode(original)
+    assert store.write_transaction(candidate)

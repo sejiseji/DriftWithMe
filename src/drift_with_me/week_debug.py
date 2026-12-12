@@ -56,6 +56,17 @@ class TemporaryProgressStore:
         self.has_record = True
         return True
 
+    def reopen_after_write_failure(self) -> None:
+        # Temporary saves never use or disable a persistent backend.
+        pass
+
+    def write_transaction(self, payload: dict, *, retry: bool = False) -> bool:
+        # The debug store already validates before updating its in-memory slot.
+        return self.write(payload)
+
+    def write_collectible(self, payload: dict, *, retry: bool = False) -> bool:
+        return self.write_transaction(payload, retry=retry)
+
     def authorize_new_game(self) -> None:
         self.session = None
         self.has_record = False

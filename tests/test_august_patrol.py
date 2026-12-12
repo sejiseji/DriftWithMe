@@ -469,3 +469,48 @@ def test_patrol_gift_retries_real_storage_failure_or_can_be_cancelled(target, re
     assert len(published) == int(retry)
     if retry:
         assert app.begin_patrol_target(target) and len(app.patrol_dialogue.lines) == 1
+
+
+@pytest.mark.parametrize("target", ["morris", "ruby"])
+def test_gift_portraits_follow_speaker_and_keep_ruby_for_thanks(target):
+    from drift_with_me.august_patrol import W4_DIALOGUE_PORTRAITS
+
+    app, _ = patrol_app()
+    dispatch(app)
+    assert app.begin_patrol_target("aug_patrol_" + target)
+    portraits = []
+    app.draw_panel_frame = lambda *args, **kwargs: None
+    app.draw_office_portrait = lambda rect, portrait: portraits.append(portrait)
+    app.draw_office_text_in_rect = lambda *args: None
+    app.draw_field_dialogue_text = lambda *args: None
+    app.field_dialogue_is_revealing = lambda *_: False
+    for index in range(len(app.patrol_dialogue.lines)):
+        app.patrol_dialogue.index = index
+        app.draw_patrol_dialogue()
+    assert portraits == [W4_DIALOGUE_PORTRAITS[k] for k in (target, "morris", "ruby", "ruby")]
+
+
+def test_immediate_return_report_does_not_claim_three_site_survey():
+    from unittest.mock import Mock
+
+    app, _ = patrol_app()
+    dispatch(app)
+    assert app.return_august()
+    app.screen = AppScreen.OFFICE
+    app.field_transition = None
+    app.key_pressed = lambda *keys: "KEY_F" in keys
+    app.mouse_pressed_in = lambda *_: False
+    assert app.update_patrol(0)
+    app.pyxel = Mock()
+    app.draw_office_calendar = Mock()
+    app.draw_office_portrait = Mock()
+    app.draw_office_save_notice = Mock()
+    app.draw_office_button = Mock()
+    app.draw_office_dialogue = Mock()
+    app.draw_panel_frame = Mock()
+    titles, lines = [], []
+    app.draw_office_section_title = lambda rect, title: titles.append(title)
+    app.draw_office_wrapped_lines = lambda rect, text, color: lines.extend(text)
+    app.draw_office()
+    assert "最終巡回" in titles and "調査の成果" not in titles
+    assert lines == ["最終巡回を終えました", "巡回の記録を保管します"]

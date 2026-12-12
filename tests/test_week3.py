@@ -404,3 +404,57 @@ def test_key_world_install_preserves_access_and_week4_removes_target():
     install_week3_world(app, enabled=False)
     install_week4_world(app)
     assert app.world.object_by_id(KEY_ID) is None
+
+
+def test_hatch_restarts_when_key_obtained_or_consulted_then_reports_site_and_key():
+    app = app3()
+    hatch = "jun_w2_old_hatch"
+
+    def cancel_at_end():
+        inspect(app, hatch)
+        assert app.field_conversation.index == 0
+        for _ in range(3):
+            app.advance_field_conversation()
+        app.process_events(app.model.cancel_interaction())
+        restored(app)
+        assert app.office.site_progress.positions[hatch] == 3
+
+    cancel_at_end()
+    read_site(app, KEY_ID)
+    restored(app)
+    assert hatch not in app.office.site_progress.positions
+    old = snapshot(app)
+    old["offices"]["6:3"]["site"]["positions"][hatch] = 3
+    week, offices, *_ = decode(encode(old))
+    assert hatch not in offices[week].site_progress.positions
+    cancel_at_end()
+    assert app.complete_office_field_task()
+    finish_travel(app)
+    assert "草" not in app.office.current_case.questions[0].jack_text
+    for _ in range(2):
+        resolve(app.office)
+        assert app.office.advance_case()
+    restored(app)
+    app.activate_office_footer_action()
+    finish_travel(app)
+    inspect(app, hatch)
+    assert app.field_conversation.index == 0
+    assert "札と同じ番号" in app.field_conversation.lines[2][1]
+    while app.field_conversation:
+        app.advance_field_conversation()
+    assert app.complete_office_field_task()
+    finish_travel(app)
+    text = app.office.current_case.questions[0].jack_text
+    assert all(part in text for part in ("記録どおり", "縁に草", "鍵の札", "番号"))
+
+
+def test_hatch_observation_invalidates_old_key_cursor():
+    app = app3()
+    inspect(app, KEY_ID)
+    app.advance_field_conversation()
+    app.process_events(app.model.cancel_interaction())
+    read_site(app, "jun_w2_old_hatch")
+    restored(app)
+    inspect(app, KEY_ID)
+    assert app.field_conversation.index == 0
+    assert "あのふた" in app.field_conversation.lines[0][1]

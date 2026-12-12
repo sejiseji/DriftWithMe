@@ -40,8 +40,8 @@ FLOWER_LINES = {
         ("ヒューズ", "ええ。その株なら、土をつけたまま運べそうね。"),
     ),
     "jun_w4_west": (
-        ("ジャック", "風が吹くと、端から順に揺れるんだ。……ほら、また。"),
-        ("ヒューズ", "本当ね。花壇でも、その揺れが見られるといいわ。"),
+        ("ジャック", "小さな花が、穂の先まで並んでる。"),
+        ("ヒューズ", "この紫、緑によく映えるわね。"),
     ),
     "jun_w4_tree": (
         ("ジャック", "木陰にも咲いてる。小さな鐘みたいだね。"),
@@ -64,14 +64,18 @@ INTRO = (
 )
 HANDOFF = (
     ("ジャック", "集めてきました。土はつけたままです。見ていただけますか？"),
-    ("フジ", "……うん、根は大丈夫そうだ。預かろう。"),
+    ("フジ", "……うん、根は大丈夫そうだ。"),
+)
+PARTIAL = (
+    ("フジ", "残りも、印のある株を土ごと頼む。"),
+    ("ジャック", "はい。では、この分をお願いします。"),
 )
 FINISH = (
     ("フジ", "これで5種類、そろったな。よし。助かったよ。"),
     ("ジャック", "青い、釣鐘みたいな花は、巨木の木陰に咲いていました。"),
     ("フジ", "……そうか。じゃあ、植える所も日陰にしてやろう。"),
     ("ジャック", "別々の場所で見た花が、今度は隣に咲くんですね。楽しみです。"),
-    ("フジ", "ああ。まずは根づかせてやらんとな。"),
+    ("フジ", "ああ。じゃあ、そっとこっちに渡してくれ。"),
 )
 WORLD_POSITIONS = {
     FUJI_ID: (288, 384),
@@ -106,14 +110,7 @@ class Week4Progress:
             if not self.instructed:
                 return INTRO
             if self.carried:
-                return HANDOFF + (
-                    FINISH
-                    if self.collected == FLOWER_IDS
-                    else (
-                        ("フジ", "残りも、印のある株を土ごと頼む。"),
-                        ("ジャック", "はい。残りを見てきます。"),
-                    )
-                )
+                return HANDOFF + (FINISH if self.collected == FLOWER_IDS else PARTIAL)
             if self.complete:
                 return (("フジ", "花は預かっている。根づくまでは、こっちで様子を見るよ。"),)
             return (
@@ -125,6 +122,12 @@ class Week4Progress:
         if target in self.collected:
             return (("ジャック", "この花は必要な分を採ったね。あとは、ここに残しておこう。"),)
         return FLOWER_LINES[target] + (("ジャック", "印のついた移植用の小株だ。土ごと、1株だけ。"),)
+
+    def handoff_context(self):
+        # Only pages also reachable with a smaller bundle need a save discriminator.
+        if self.carried and 0 < self.positions.get(FUJI_ID, 0) < len(HANDOFF) + len(PARTIAL):
+            return sorted(self.carried)
+        return None
 
     def begin(self, target):
         self.pending_completion = None
@@ -152,6 +155,7 @@ class Week4Progress:
         if not self.instructed or target in self.collected:
             return False
         self.carried.add(target)
+        self.positions.pop(FUJI_ID, None)
         return True
 
     def travel_lines(self, direction):

@@ -175,3 +175,22 @@ def test_failed_parry_speech_never_sits_under_enemy_timing_panel(monkeypatch):
     adjusted = boxes()
     assert adjusted != baseline
     assert not any(covered.overlaps(box) for box in adjusted)
+
+
+@pytest.mark.parametrize("kind", ["acorn", "leaf", "mole", "fluff", "wiggler"])
+def test_cached_body_runs_preserve_sprite_geometry(kind):
+    from drift_with_me.forest_spectators import _SPRITES, _body_runs, _runs
+
+    rows = _SPRITES[kind]
+    span = len(rows[0])
+    for blink in (False, True):
+        for mirror in (False, True):
+            body = _body_runs(kind, blink, mirror)
+            assert body is _body_runs(kind, blink, mirror)
+            for raw, transformed in zip(_runs(kind, blink), body, strict=True):
+                x, y, width, color = raw
+                dx, ry, w, c, upper, amplitude = transformed
+                left = span - x - width if mirror else x
+                assert (dx + span // 2, ry, w, c) == (left, y, width, color)
+                assert upper == (1 - y / (len(rows) - 1)) ** 2
+                assert amplitude == (1 - y / len(rows)) * 2

@@ -17,6 +17,7 @@ from drift_with_me.math3d import (
     screen_to_ground_affine,
     screen_to_ground_point,
 )
+from drift_with_me.speech_panel import draw_speech_panel
 
 if TYPE_CHECKING:
     from drift_with_me.render import DrawCommand
@@ -155,6 +156,24 @@ def _runs(kind: str, blink: bool = False) -> tuple[tuple[int, int, int, int], ..
     return tuple(result)
 
 
+@lru_cache(maxsize=20)
+def _body_runs(kind: str, blink: bool, mirror: bool):
+    """Precompute sprite-space geometry; screen rounding still depends on the camera."""
+    pixels = _SPRITES[kind]
+    span, height = len(pixels[0]), len(pixels)
+    return tuple(
+        (
+            (span - rx - width if mirror else rx) - span // 2,
+            ry,
+            width,
+            color,
+            (1 - ry / (height - 1)) ** 2,
+            (1 - ry / height) * 2,
+        )
+        for rx, ry, width, color in _runs(kind, blink)
+    )
+
+
 def _ease(value: float) -> float:
     value = min(1.0, max(0.0, value))
     return value * value * (3.0 - 2.0 * value)
@@ -217,8 +236,7 @@ def _speech_rect(point, zoom: float, width: int, viewport_width: int):
 
 
 def _speech(pyxel, box, text: str, font, speaker_x: float) -> None:
-    pyxel.rect(box.x, box.y, box.width, _SPEECH_BOX_HEIGHT, 1)
-    pyxel.rect(box.x + 1, box.y + 1, box.width - 2, _SPEECH_BOX_HEIGHT - 2, 15)
+    draw_speech_panel(pyxel, box.x, box.y, box.width, _SPEECH_BOX_HEIGHT, 15)
     tail = max(box.x + 4, min(box.max_x - 4, round(speaker_x)))
     pyxel.line(tail, box.y + _SPEECH_BOX_HEIGHT - 2, tail - 2, box.max_y - 1, 15)
     pyxel.text(box.x + _SPEECH_PAD_X, box.y + _SPEECH_TEXT_Y, text, 1, font)
@@ -277,19 +295,19 @@ def draw_spectator(
         if w > 0 and h > 0:
             pyxel.rect(x, y, w, h, color)
 
-    pixels = _SPRITES[kind]
-    span = len(pixels[0])
-    reveal = show * (len(pixels) - (2 if grass else 0)) / 9
-    for rx, ry, width, color in _runs(kind, blink):
-        dy = ry - (reveal + hop)
+    reveal = show * (len(_SPRITES[kind]) - (2 if grass else 0)) / 9
+    offset = reveal + hop
+    stretch = 0.55 + 0.45 * abs(turn)
+    wave = math.sin(age * 3.5 + index) if kind == "wiggler" else None
+    back = turn < -0.22  # Only the wiggler spins.
+    for dx, ry, width, color, upper, amplitude in _body_runs(kind, blink, mirror):
+        dy = ry - offset
         if dy < -0.45:
-            dx = (span - rx - width if mirror else rx) - span // 2
-            if kind == "wiggler":
-                dx += round((1 - ry / len(pixels)) * 2 * math.sin(age * 3.5 + index))
-            if kind == "wiggler" and turn < -0.22 and color in {0, 15}:
+            if wave is not None:
+                dx += round(amplitude * wave)
+            if back and color in {0, 15}:
                 color = 7  # back of the face during the middle of the spin
-            upper = (1 - ry / (len(pixels) - 1)) ** 2
-            run(dx + flinch + lean * upper, dy, width, color, 0.55 + 0.45 * abs(turn))
+            run(dx + flinch + lean * upper, dy, width, color, stretch)
     if grass:
         for rx, ry, width, color in _runs("grass"):
             run(rx - 7, ry - 3, width, color)
@@ -422,7 +440,8 @@ def draw_commands(renderer, model, camera, excluded) -> list[DrawCommand]:
         speech_state = (session, remark, {})
     renderer._forest_speech = speech_state
     pinned = speech_state[2]
-    boxes = []
+    caption = getattr(renderer, "counter_caption", None)
+    boxes = [caption[0]] if caption else []
     font = (
         _speech_font(renderer.pyxel)
         if remark is not None and getattr(renderer.pyxel, "Font", None) is not None

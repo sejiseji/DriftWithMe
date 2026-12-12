@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import math
 
+from drift_with_me import counter_guide
 from drift_with_me.hex_assets import placement_for_upright_height_billboard
+from drift_with_me.input import Rect
 from drift_with_me.math3d import (
     AffineCameraState,
     Vec3,
@@ -220,6 +222,7 @@ class SwarmScene:
         p, b = app.pyxel, self.battle
         # Camera offsets affect the real scene only, never the resource/dialogue UI.
         p.camera(round(math.sin(b.elapsed * 120) * 2) if b.phase == "shake" else 0, 0)
+        counter_guide.prepare(app, self.model_view, self.camera)
         app.renderer.draw_scene(
             self.model_view,
             self.camera,
@@ -361,7 +364,26 @@ class SwarmScene:
         app.draw_system_button(app.pause_button_rect(), app.pause_visual_rect(), "pause")
         app.draw_combat_timing_bar(self.field.presentation_session())
         token = self.field.action_mode
+        if token == "ZAP":
+            cue = counter_guide.current(self.field.model)
+            if not cue or not cue.action:
+                token = "NONE"
         app.draw_action_button(
             app.action_button_visual_rect(), token, slot="primary", enabled=token != "NONE"
         )
         app.draw_combat_chance_cues()
+        if self.field.battle.phase == "retreat_line":
+            self.draw_retreat_caption(app, self.field.battle.message)
+
+    @staticmethod
+    def draw_retreat_caption(app, message):
+        # Use only the existing pre-fade pause, above the actors and below the HUD.
+        screen_w = app.runtime.screen_width
+        style = app.ui_text_style_name(message, "tooltip")
+        lines = app.wrap_ui_lines((message,), screen_w - 32, style)
+        height = app.ui_renderer.text_height(style) + 2
+        width = max(app.ui_renderer.text_width(line, style) for line in lines) + 20
+        panel = Rect((screen_w - width) // 2, 54, width, height * len(lines) + 10)
+        app.draw_panel_frame(panel, fill=0, inner=13)
+        for i, line in enumerate(lines):
+            app.draw_ui_text_center(screen_w // 2, panel.y + 9 + i * height, line, 7, style)

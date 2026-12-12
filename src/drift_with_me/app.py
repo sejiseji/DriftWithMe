@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from drift_with_me import config, office_jack_nod, wind_life
+from drift_with_me import config, counter_guide, office_jack_nod, wind_life
 from drift_with_me.audio import AudioEngine
 from drift_with_me.august import AugustMixin
 from drift_with_me.august_patrol import PatrolMixin
@@ -809,10 +809,12 @@ class DriftWithMeApp(
             return
         pyxel = self.pyxel
         elapsed = self.consume_elapsed()
-        self.presentation_time += elapsed
-        self.sync_office_save_notice()
         self.frame += 1
         self.pointer_snapshot = self.read_pointer_snapshot()
+        if self.screen == AppScreen.PLAY and counter_guide.wait_for_action(self):
+            return
+        self.presentation_time += elapsed
+        self.sync_office_save_notice()
         from drift_with_me.screen_flow import dispatch_early
 
         if self.update_field_dialogue_playback(elapsed):
@@ -890,7 +892,7 @@ class DriftWithMeApp(
             or getattr(self, "first_sight_conversation", None) is not None
         ):
             return False
-        if getattr(self, "august_sync_failed", False):
+        if getattr(self, "august_sync_failed", False) or getattr(self, "sighting_retry_site", None):
             return False
         self.sync_july_progress()
         data = snapshot(self)
@@ -953,6 +955,8 @@ class DriftWithMeApp(
         if hasattr(getattr(self, "audio", None), "reset_event_history"):
             self.audio.reset_event_history()
         self.august_crossing = None
+        self.sighting_retry_site = None
+        self.sighting_skip_site = None
         self.august_sync_failed = False
         self.august_sighting_wait_release = True
         if getattr(self, "ring_preview", None) is not None:
@@ -1043,6 +1047,7 @@ class DriftWithMeApp(
         self.week2_wait_release = False
         self.week4_dialogue = None
         self.week4_wait_release = False
+        self.week3_error = self.week4_error = ""
         self.week3_dialogue = None
         self.week3_wait_release = False
         self.week3_scene_elapsed = 0.0
@@ -2993,6 +2998,14 @@ class DriftWithMeApp(
             steps += 1
             if (
                 self.model.world_paused
+                or getattr(self, "sighting_retry_site", None) is not None
+                or (
+                    (
+                        self.model.combat_session is not None
+                        or getattr(self.model, "swarm_field", None) is not None
+                    )
+                    and counter_guide.unseen(self, counter_guide.current(self.model))
+                )
                 or getattr(self, "first_sight_conversation", None) is not None
             ):
                 self.accumulator = 0.0
@@ -4066,10 +4079,8 @@ class DriftWithMeApp(
                 self.draw_panel_frame(rect, fill=0, inner=5)
                 self.draw_office_section_title(rect, "調査は継続中")
                 self.draw_office_wrapped_lines(
-                    self.office_rect(144, 84, 208, 64),
-                    (
-                        "まだ回収していない装置があります。記録は残っています。準備ができたら外勤を再開できます",
-                    ),
+                    self.office_rect(144, 61, 216, 60),
+                    (self.week3_return_guidance(),),
                     7,
                 )
                 self.draw_office_button(
@@ -4078,6 +4089,8 @@ class DriftWithMeApp(
                 return
             if self.screen == AppScreen.PLAY and self.office.week3_progress.active_scene:
                 self.draw_week3_scene()
+                if getattr(self, "week3_error", ""):
+                    self.draw_week3_save_failure()
                 return
             if getattr(self, "week3_dialogue", None) is not None:
                 if self.screen == AppScreen.OFFICE:
@@ -4197,48 +4210,7 @@ class DriftWithMeApp(
         draw_pixel_text(self.pyxel, x + 3, y + 2, text, 7, scale=scale)
 
     def draw_combat_chance_cues(self) -> None:
-        active_cues = [
-            cue
-            for cue in self.effects.screen_cues
-            if cue.kind in {"combat_bubble_chance", "combat_zap_chance"}
-        ]
-        if not active_cues:
-            return
-        cue = active_cues[-1]
-        if cue.kind == "combat_bubble_chance":
-            text = "捕縛チャンス！"
-            color = 12
-        else:
-            swarm = getattr(self.model, "swarm_field", None)
-            text = "トドメチャンス！" if swarm is not None and swarm.battle else "電撃チャンス！"
-            color = 10
-        progress = cue.progress
-        style_name = self.ui_text_style_name(text, "tooltip")
-        text_width = self.ui_renderer.text_width(text, style_name)
-        text_height = self.ui_renderer.text_height(style_name)
-        width = max(116, min(178, text_width + 24))
-        height = max(26, text_height + 12)
-        x = int((self.runtime.screen_width - width) / 2)
-        y = int(self.runtime.screen_height * 0.52 - height / 2 - (1.0 - progress) * 5)
-        rect = Rect(float(x), float(y), float(width), float(height))
-        self.draw_panel_frame(rect, fill=0, inner=color)
-        if progress < 0.18:
-            pulse_w = int(width * (1.0 - progress / 0.18))
-            self.pyxel.line(x - pulse_w // 3, y + height // 2, x - 4, y + height // 2, color)
-            self.pyxel.line(
-                x + width + 4,
-                y + height // 2,
-                x + width + pulse_w // 3,
-                y + height // 2,
-                color,
-            )
-        self.draw_ui_text_center(
-            int(rect.x + rect.width / 2),
-            int(rect.y + rect.height / 2 - text_height / 2 + 4),
-            text,
-            color,
-            style_name,
-        )
+        counter_guide.draw(self)
 
     def draw_start(self) -> None:
         self.pyxel.cls(1)
@@ -4353,10 +4325,13 @@ class DriftWithMeApp(
         self.draw_office_dialogue(dialog_rect)
 
         if reporting:
-            self.draw_office_section_title(questions_rect, "調査の成果")
+            patrol = self.patrol_active()
+            self.draw_office_section_title(questions_rect, "最終巡回" if patrol else "調査の成果")
             self.draw_office_wrapped_lines(
                 self.office_rect(144, 160, 216, 42),
-                ("北西・北東・南東の確認を記録",)
+                ("最終巡回を終えました",)
+                if patrol
+                else ("北西・北東・南東の確認を記録",)
                 if self.august_active()
                 else ("フジと公園を確認", "花の保存済みの並びを保持")
                 if self.week4_active()
@@ -4370,7 +4345,9 @@ class DriftWithMeApp(
                 self.office_rect(386, 62, 112, 114),
                 (
                     (
-                        "確認した異変の記録を保管します"
+                        "巡回の記録を保管します"
+                        if patrol
+                        else "確認した異変の記録を保管します"
                         if self.august_active()
                         else "ユメサキ先生へ引渡し済み。機械の構造や影響は未解明です"
                         if self.week4_active()
@@ -5569,6 +5546,7 @@ class DriftWithMeApp(
             beat_phase(self.model.combat_session) if beat_phase is not None else None
         )
         self.renderer.wind_life_context = wind_life.normal_context(self)
+        counter_guide.prepare(self, self.model, scene_camera)
         self.renderer.draw_scene(
             self.model,
             scene_camera,
@@ -6663,6 +6641,10 @@ class DriftWithMeApp(
         elif token == "BUBBLE":
             pyxel.circb(cx - 3, cy, 4, color)
             pyxel.circb(cx + 4, cy - 4, 3, color)
+        elif token == "ZAP" and self.finisher_ui_key() != "zap":
+            # A target rather than a lightning bolt: no implied electricity cost.
+            pyxel.circb(cx, cy, icon_size // 2 - 2, color)
+            pyxel.circ(cx, cy, 1, color)
         elif token in {"ZAP", "CHARGE"}:
             pyxel.line(cx, y, x + 3, cy, color)
             pyxel.line(x + 3, cy, cx, cy, color)
@@ -6869,6 +6851,9 @@ class DriftWithMeApp(
     def current_tooltip_text(self) -> str:
         if self.model.world_paused:
             return ""
+        cue = counter_guide.current(self.model)
+        if cue is not None:
+            return self.tooltip_for_token(self.action_button_mode()) if cue.action else ""
         if self.last_denied_reason:
             return self.denied_reason_text(self.last_denied_reason)
         if self.model.player.barrier_active:
@@ -6884,13 +6869,14 @@ class DriftWithMeApp(
         return self.tooltip_for_token(token)
 
     def tooltip_for_token(self, token: str) -> str:
+        if token == "ZAP":
+            return self.ui(f"tooltip.{self.finisher_ui_key()}")
         mapping = {
             "CHECK": "tooltip.check",
             "REFILL": "tooltip.refill",
             "CHARGE": "tooltip.charge",
             "GUARD": "tooltip.guard",
             "BUBBLE": "tooltip.bubble",
-            "ZAP": "tooltip.zap",
             "NONE": "tooltip.none",
         }
         key = mapping.get(token)
@@ -6957,9 +6943,20 @@ class DriftWithMeApp(
     def ui(self, key: str) -> str:
         return self.ui_renderer.resources.text(key)
 
+    def finisher_ui_key(self) -> str:
+        """Keep the input token ZAP; describe the actual move on all HUD surfaces."""
+        swarm = getattr(self.model, "swarm_field", None)
+        if swarm is not None and swarm.battle is not None:
+            return "finish"
+        enemy = self.model.combat_counter_enemy()
+        if enemy is not None:
+            route, _ = self.model.combat_counter_finisher(enemy)
+            return "focus" if route == "focus" else "zap"
+        return "focus" if self.july_active() else "zap"
+
     def ui_token(self, token: str) -> str:
-        if token == "ZAP" and self.july_active():
-            return "集中"
+        if token == "ZAP":
+            return self.ui(f"action.{self.finisher_ui_key()}")
         return self.ui_renderer.resources.token(token)
 
     def denied_reason_text(self, reason: str) -> str:

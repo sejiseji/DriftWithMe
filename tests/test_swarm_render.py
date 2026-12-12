@@ -222,7 +222,7 @@ def test_victory_never_snaps_buddy_and_app_never_resets_camera():
     app.process_swarm_event(SimpleNamespace(kind="swarm_restored", payload={"won": True}))
 
 
-def test_swarm_hud_has_only_common_controls_without_commentary_windows():
+def test_swarm_hud_only_adds_a_caption_during_the_existing_retreat_pause():
     _, _, field, _, scene = scene_setup()
     calls = []
 
@@ -237,6 +237,9 @@ def test_swarm_hud_has_only_common_controls_without_commentary_windows():
             return lambda *args, **kwargs: calls.append(name)
 
     app = App()
+    captions = []
+    scene.draw_retreat_caption = lambda _, text: captions.append((field.battle.phase, text))
+    field.battle.message = "フジ「くっ……いったん引くぞ！」"
     for phase in [
         "ready",
         "approach",
@@ -249,6 +252,7 @@ def test_swarm_hud_has_only_common_controls_without_commentary_windows():
     ]:
         field.battle.phase = phase
         scene.draw_hud(app)
+    assert captions == [("retreat_line", field.battle.message)]
     assert calls.count("draw_resource_panel") == 8
     assert calls.count("draw_combat_timing_bar") == 8
     assert calls.count("draw_action_button") == 8

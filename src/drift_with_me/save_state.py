@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from drift_with_me.config import load_data_json
+from drift_with_me.counter_guide import GUIDES
 from drift_with_me.east_site import SITE_FACTS, EastSiteProgress
 from drift_with_me.field_visit import OBSERVATIONS, FieldProgress
 from drift_with_me.office import (
@@ -98,6 +99,8 @@ def office_snapshot(office):
                 "legacy_complete": sites.legacy_complete,
             },
         }
+        if context := sites.cursor_context():
+            data["site"]["cursor_context"] = context
     if hasattr(office, "plant_progress"):
         plants = office.plant_progress
         data["flowers"] = {
@@ -107,6 +110,8 @@ def office_snapshot(office):
             "positions": dict(plants.positions),
             "departed": plants.departed,
         }
+        if handoff := plants.handoff_context():
+            data["flowers"]["handoff"] = handoff
         session = office.current_session
         data["counter"] = (
             {
@@ -281,6 +286,11 @@ def snapshot(app):
     offices[app.work_week] = app.office
     return {
         "version": SAVE_VERSION,
+        **(
+            {"counter_guides": sorted(app.east_site_progress.counter_guides)}
+            if getattr(app.east_site_progress, "counter_guides", None)
+            else {}
+        ),
         **({"collectibles": sorted(owned_collectibles(app))} if owned_collectibles(app) else {}),
         **(
             {"swarm": validate_progress(app.east_site_progress.swarm_progress)}
@@ -373,13 +383,14 @@ def restore_office(raw, week):
         office.week4_progress = Week4Progress.restore(raw["week4"])
     if week3:
         from drift_with_me.week3 import FACTS as W3_FACTS
-        from drift_with_me.week3 import KEY_ID, Week3Progress
+        from drift_with_me.week3 import HATCH_ID, KEY_ID, Week3Progress
         from drift_with_me.week3 import SITE_FACTS as W3_SITES
 
         site = raw["site"]
         if not isinstance(site, dict) or set(site) not in (
             {"facts", "positions", "reported"},
             {"facts", "positions", "reported", "key"},
+            {"facts", "positions", "reported", "key", "cursor_context"},
         ):
             raise ValueError("invalid week3 record")
         facts = string_set(site["facts"], W3_FACTS)
@@ -421,15 +432,23 @@ def restore_office(raw, week):
         ):
             raise ValueError("invalid week3 conversation")
         progress.positions = dict(positions)
+        context = progress.cursor_context()
+        if "cursor_context" in site:
+            if context is None or site["cursor_context"] != context:
+                raise ValueError("invalid key dialogue context")
+        elif context is not None:
+            # Older saves cannot distinguish a cursor from before the number was known.
+            progress.positions.pop(HATCH_ID if progress.key_collected else KEY_ID, None)
         office.site_progress = progress
         office.refresh_reports()
     if week4:
-        from drift_with_me.week4 import FLOWER_IDS, TARGET_IDS, Week4Progress
+        from drift_with_me.week4 import FLOWER_IDS, FUJI_ID, TARGET_IDS, Week4Progress
 
         flowers = raw["flowers"]
         if (
             not isinstance(flowers, dict)
-            or set(flowers) != {"instructed", "carried", "delivered", "positions", "departed"}
+            or set(flowers) - {"handoff"}
+            != {"instructed", "carried", "delivered", "positions", "departed"}
             or type(flowers["instructed"]) is not bool
             or type(flowers["departed"]) is not bool
         ):
@@ -448,6 +467,13 @@ def restore_office(raw, week):
         ):
             raise ValueError("invalid flower conversation")
         plants.positions = dict(positions)
+        handoff = plants.handoff_context()
+        if "handoff" in flowers:
+            if handoff is None or flowers["handoff"] != handoff:
+                raise ValueError("invalid flower handoff context")
+        elif handoff is not None:
+            # A legacy cursor may refer to a smaller bundle, even a different dialogue.
+            plants.positions.pop(FUJI_ID, None)
         office.plant_progress = plants
     index = integer(raw["index"], 0, len(office.cases))
     if not isinstance(raw["sessions"], dict) or set(raw["sessions"]) != set(office.sessions):
@@ -766,6 +792,7 @@ def decode(text, *, debug_entry: WorkWeek | None = None):
         "flowerbed_visit",
         "swarm",
         "collectibles",
+        "counter_guides",
     }:
         raise ValueError("unknown schema")
     w = payload["week"]
@@ -883,6 +910,7 @@ def decode(text, *, debug_entry: WorkWeek | None = None):
         flowerbed_visit=visit.snapshot() if "flowerbed_visit" in payload else {},
         swarm_progress=validate_progress(payload.get("swarm", {})),
         collectibles=collected,
+        counter_guides=string_set(payload.get("counter_guides", []), GUIDES),
     )
     return week, offices, sites, seen, resources, defeated
 
@@ -966,16 +994,26 @@ class ProgressStore:
             publish_save_notice(self, "failure")
         return result
 
-    def write_collectible(self, payload, *, retry=False):
-        # An explicit Retry may reopen a backend that failed a write, not one that
-        # could not be initialized. _write still validates the real on-disk record.
-        if retry and self.enabled and not self.write_protected and self._retryable_write_failure:
+    def write_collectible(self, payload: dict, *, retry: bool = False) -> bool:
+        return self.write_transaction(payload, retry=retry)
+
+    def reopen_after_write_failure(self) -> None:
+        """Re-enable I/O on explicit retry or dismissal, never on initialization failure."""
+        if self.enabled and not self.write_protected and self._retryable_write_failure:
             self.available = True
             self._retryable_write_failure = False
+
+    def write_transaction(self, payload: dict, *, retry: bool = False) -> bool:
+        """Keep the previous session on failure. Caller rolls back live game state.
+
+        Pass retry=True only for a user-directed retry after a failed write.
+        """
+        if retry:
+            self.reopen_after_write_failure()
         previous_session = self.session
         result = self.write(payload)
         if not result:
-            # A failed acquisition must not appear in the session fallback either.
+            # A failed transaction must not appear in the session fallback either.
             self.session = previous_session
         return result
 

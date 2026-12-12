@@ -388,13 +388,13 @@ class JulyWeek3Mixin:
             self.office, "week3_progress"
         )
 
-    def save_week3(self, previous):
+    def save_week3(self, previous, *, retry=False):
         if getattr(self, "week_debug_active", False):
             return True
         from drift_with_me.save_state import snapshot
 
         data = snapshot(self)
-        if self.progress_store.write(data):
+        if self.progress_store.write_transaction(data, retry=retry):
             self.last_checkpoint = data
             self.week3_error = ""
             return True
@@ -488,7 +488,7 @@ class JulyWeek3Mixin:
             p.parent_seen = True
         elif target == "fuji":
             p.fuji_seen = True
-        if not self.save_week3(before):
+        if not self.save_week3(before, retry=bool(getattr(self, "week3_error", ""))):
             return False
         self.week3_dialogue = FieldConversation(dialogue_target, lines)
         self.week3_wait_release = True
@@ -566,8 +566,10 @@ class JulyWeek3Mixin:
         ready = p.parent_recovered
         if ready:
             jack = "三つとも回収できたね。接続、止めてくれてありがとう。"
-        elif p.recovered:
+        elif p.recovered and (p.parent_seen or p.found - p.recovered):
             jack = "いったん戻ろうか。残りの装置は、また来たときに確かめよう。"
+        elif p.recovered:
+            jack = "いったん戻ろう。ほかにもないか、また探そうね。"
         elif p.found or p.parent_seen:
             jack = "いったん戻ろうか。見つけた装置は、また来たときに確かめよう。"
         else:
@@ -594,6 +596,41 @@ class JulyWeek3Mixin:
         before = deepcopy(p)
         p.phase = "field"
         return self.save_week3(before)
+
+    def week3_return_guidance(self):
+        p = self.office.week3_progress
+        if not p.found and not p.parent_seen:
+            return "葉が変色した辺りを調べましょう。"
+        if p.found - p.recovered:
+            return "見つけた小さい装置を止めて回収しましょう。"
+        if p.parent_seen and p.recovered == set(SMALL):
+            return "あとは大きい装置を止めて回収しましょう。"
+        return "周りにほかの装置がないか探しましょう。"
+
+    def cancel_week3_pickup(self):
+        # Keep the discovery and any ring reward, not a partial disconnection.
+        # If storage is still down, leave the durable scene checkpoint intact
+        # but let the player explore and re-interact with the device.
+        p = self.office.week3_progress
+        p.active_scene = None
+        p.scene_step = 0
+        p.parent_stopped = False
+        self.week3_scene_elapsed = 0.0
+        if not self.save_week3(deepcopy(p), retry=True):
+            self.progress_store.reopen_after_write_failure()
+        install_week3_world(self)
+
+    def draw_week3_save_failure(self):
+        self.draw_panel_frame(self.office_rect(48, 152, 416, 76), fill=0, inner=5)
+        self.draw_office_text_in_rect(
+            self.office_rect(56, 158, 400, 24),
+            "保存できません。回収はまだです。",
+            7,
+            align="center",
+        )
+        retry, cancel = self.week2_return_choice_rects()
+        self.draw_office_button(retry, "再試行", 11)
+        self.draw_office_button(cancel, "調査へ戻る", 5, text_color=7)
 
     def update_july_week3(self, elapsed):
         if not self.week3_active():
@@ -653,6 +690,14 @@ class JulyWeek3Mixin:
         if p.active_scene:
             self.clear_world_input_latches()
             self.model.cancel_auto_move()
+            retry = bool(getattr(self, "week3_error", ""))
+            if retry:
+                again, leave = self.week2_return_choice_rects()
+                if self.key_pressed("KEY_ESCAPE", "KEY_X") or self.mouse_pressed_in(leave):
+                    self.cancel_week3_pickup()
+                    return True
+                if not (self.key_pressed("KEY_RETURN", "KEY_Z") or self.mouse_pressed_in(again)):
+                    return True
             self.week3_scene_elapsed = getattr(self, "week3_scene_elapsed", 0.0) + elapsed
             if self.week3_scene_elapsed >= DURATIONS[p.scene_step]:
                 before = deepcopy(p)
@@ -667,7 +712,7 @@ class JulyWeek3Mixin:
                     if p.active_scene == PARENT and p.scene_step == 1:
                         p.parent_stopped = True
                     p.scene_step += 1
-                if self.save_week3(before):
+                if self.save_week3(before, retry=retry):
                     self.week3_scene_elapsed = 0.0
                     install_week3_world(self)
             return True
@@ -844,7 +889,10 @@ class JulyWeek3Mixin:
             "回収する",
             "調査へ戻る",
         )[step]
-        self.draw_office_text_in_rect(self.office_rect(48, 208, 416, 24), label, 7, align="center")
+        if not getattr(self, "week3_error", ""):
+            self.draw_office_text_in_rect(
+                self.office_rect(48, 208, 416, 24), label, 7, align="center"
+            )
 
     def open_story_ring(self):
         p = self.office.week3_progress
@@ -959,7 +1007,10 @@ class JulyWeek3Mixin:
             "親機を回収する",
             "調査へ戻る",
         )[step]
-        self.draw_office_text_in_rect(self.office_rect(48, 208, 416, 24), label, 7, align="center")
+        if not getattr(self, "week3_error", ""):
+            self.draw_office_text_in_rect(
+                self.office_rect(48, 208, 416, 24), label, 7, align="center"
+            )
 
 
 class StoryRingStore:
