@@ -386,3 +386,41 @@ def test_final_handoff_is_not_committed_until_last_acknowledgement():
     assert app.field_conversation.index == len(app.field_conversation.lines) - 1
     app.advance_field_conversation()
     assert app.office.plant_progress.complete
+
+
+def test_fuji_new_bundle_restarts_handoff_but_same_bundle_resumes_and_commits_once():
+    app = app4()
+    read(app, FUJI_ID)
+    *first, last = sorted(FLOWER_IDS)
+    for target in first:
+        read(app, target)
+    inspect(app, FUJI_ID)
+    for _ in range(3):
+        app.advance_field_conversation()
+    app.process_events(app.model.cancel_interaction())
+    assert roundtrip(app).positions[FUJI_ID] == 3
+    read(app, last)
+    assert FUJI_ID not in roundtrip(app).positions
+    old = snapshot(app)
+    old["offices"]["6:4"]["flowers"]["positions"][FUJI_ID] = 3
+    week, offices, *_ = decode(encode(old))
+    assert FUJI_ID not in offices[week].plant_progress.positions
+    inspect(app, FUJI_ID)
+    convo = app.field_conversation
+    assert convo.index == 0 and "集めてきました" in convo.lines[0][1]
+    assert "5種類" in convo.lines[2][1] and "渡してくれ" in convo.lines[-1][1]
+    assert not any("預か" in text for _, text in convo.lines)
+    app.advance_field_conversation()
+    app.process_events(app.model.cancel_interaction())
+    plants = roundtrip(app)
+    assert plants.positions[FUJI_ID] == 1 and plants.carried == FLOWER_IDS
+    read(app, FUJI_ID)
+    assert roundtrip(app).complete
+    read(app, FUJI_ID)
+    assert not roundtrip(app).carried
+
+
+def test_western_flower_lines_describe_static_purple_spike():
+    lines = Week4Progress(instructed=True).lines_for("jun_w4_west")
+    assert "穂" in lines[0][1] and "紫" in lines[1][1]
+    assert not any("揺" in text for _, text in lines)

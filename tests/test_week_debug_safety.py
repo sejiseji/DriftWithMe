@@ -149,3 +149,13 @@ def test_return_discards_debug_world_flags_enemies_and_field_residue(records, nu
     assert app.work_week == WorkWeek(6, 2)
     assert not app.world.east_site_access_ready
     assert records.items == before
+
+
+def test_debug_transaction_retry_stays_in_memory_and_preserves_valid_session():
+    store = TemporaryProgressStore()
+    _, valid = payload()
+    assert store.write_transaction(valid)
+    assert not store.write_transaction({}, retry=True)
+    assert store.session == encode(valid)
+    assert store.write_collectible(valid, retry=True)
+    assert store.session == encode(valid) and not store.enabled

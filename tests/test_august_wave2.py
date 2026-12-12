@@ -276,7 +276,11 @@ def test_sighting_claim_and_dialogue_completion_rollback_on_write_failure():
     assert app.office.august_progress.pending_sighting is None
     assert not getattr(app, "august_crossing", None)
     app.progress_store.write = original
-    assert app.update_august_sightings(0.1)
+    app.travel_input_held = lambda: False
+    app.key_pressed = lambda *keys: "KEY_RETURN" in keys
+    app.mouse_pressed_in = lambda *_: False
+    assert app.update_august_sightings(0.1)  # release
+    assert app.update_august_sightings(0.1)  # retry
     for _ in range(14):
         app.update_august_sightings(0.1)
     assert app.advance_august_sighting()
@@ -432,3 +436,69 @@ def test_northeast_sighting_reply_uses_the_nearby_cover_before_any_other_site():
     owner, conversation = app.active_field_dialogue()
     assert owner == "august_sighting" and conversation.index == 1
     assert conversation.lines[1] == ("ヒューズ", "ええ。あの木の陰に隠れたわ。")
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_initial_sighting_io_failure_waits_for_retry_or_releases_until_reentry(cancel):
+    from drift_with_me.save_state import SAVE_KEY
+
+    app, storage = august_app()
+    dispatch(app)
+    app.east_site_progress.collectibles.add("herb_flower")
+    assert app.record_august_site("northeast", "sighting")
+    app.model.player.x, app.model.player.z = 200, 800
+    previous = app.progress_store.session
+    original = storage.setItem
+    attempts = []
+
+    def fail_once(key, value):
+        if key == SAVE_KEY:
+            attempts.append(value)
+            if len(attempts) == 1:
+                raise OSError("temporary failure")
+        original(key, value)
+
+    storage.setItem = fail_once
+    app.key_pressed = lambda *_: False
+    app.mouse_pressed_in = lambda *_: False
+    app.travel_input_held = lambda: False
+    for _ in range(10):
+        assert app.update_august_sightings(0.1)
+        assert not app.checkpoint_progress()
+    assert len(attempts) == 1 and app.progress_store.session == previous
+    assert app.office.august_progress.pending_sighting is None
+    assert app.office.august_progress.sites == ["northeast"]
+    assert not app.model.sighting_locked and not app.august_sighting_view()
+    assert app.active_field_dialogue() is None
+    labels = []
+    app.draw_panel_frame = lambda *a, **kw: None
+    app.draw_office_wrapped_lines = lambda *a: None
+    app.draw_office_text_in_rect = lambda rect, label, color: labels.append((rect, label))
+    app.draw_august_sighting_dialogue()
+    assert (app.collectible_retry_rect(), "もう一度 →") in labels
+    assert (app.site_cancel_rect(), "やめる") in labels
+    if cancel:
+        app.mouse_pressed_in = lambda rect: rect == app.site_cancel_rect()
+        assert app.update_august_sightings(0.1)
+        assert app.update_field_transition(0)
+        for _ in range(10):
+            assert not app.update_august_sightings(0.1)
+        assert len(attempts) == 1 and app.progress_store.session == previous
+        assert app.progress_store.available
+        app.model.player.x = 240
+        assert not app.update_august_sightings(0.1)
+        app.model.player.x = 200
+    else:
+        app.mouse_pressed_in = lambda rect: rect == app.collectible_retry_rect()
+    assert app.update_august_sightings(0.1)
+    assert len(attempts) == 2 and app.august_crossing == ("northwest", 0.0)
+    assert app.model.sighting_locked
+    for _ in range(14):
+        assert app.update_august_sightings(0.1)
+    assert restore_saved_game(app).sighting_cue_complete
+    assert not app.august_crossing and app.active_field_dialogue()[1].index == 0
+    assert app.advance_august_sighting() and app.advance_august_sighting()
+    assert restore_saved_game(app).sites == ["northeast", "northwest"]
+    assert "herb_flower" in app.east_site_progress.collectibles
+    app.model.player.x, app.model.player.z = 200, 800
+    assert not app.update_august_sightings(0.1)
