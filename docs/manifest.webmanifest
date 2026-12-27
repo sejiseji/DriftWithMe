@@ -2,7 +2,7 @@
   "name": "DriftWithMe",
   "short_name": "DriftWithMe",
   "description": "A landscape pixel-art adventure with Jack and Fuse.",
-  "start_url": "./index.html?v=drift-with-me-web-3b25a9e3fc4a",
+  "start_url": "./index.html?v=drift-with-me-web-3dea8167c10a",
   "scope": "./",
   "display": "fullscreen",
   "display_override": [

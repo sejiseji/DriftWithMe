@@ -95,3 +95,52 @@ def test_boardwalk_centerline_avoids_existing_solids():
     for x, z, _, _ in planks():
         if 12 < x < 1012 and 12 < z < 1012:
             assert not world.collides_player(x, z, 8, 8), (x, z)
+
+
+def test_ending_flower_clearance_grid_matches_old_strict_scan():
+    from drift_with_me.august_scenery import near_boardwalk_plank
+
+    rng = random.Random(718)
+    samples = [(rng.uniform(-100, 1150), rng.uniform(-100, 1150)) for _ in range(1000)]
+    for x, z, _, _ in planks():
+        samples.extend(((x, z), (x + 11, z), (x - 11, z), (x, z + 11), (x, z - 11)))
+    for x, z in samples:
+        expected = any((x - px) ** 2 + (z - pz) ** 2 < 11**2 for px, pz, _, _ in planks())
+        assert near_boardwalk_plank(x, z) == expected
+
+
+def test_boardwalk_affine_batch_keeps_exact_draw_commands():
+    from drift_with_me.august_scenery import draw_boardwalk
+    from drift_with_me.math3d import AffineProjectionProfile, affine_camera_from_perspective
+
+    config = load_runtime_config().raw
+    for x, z in ((160, 160), (768, 768), (800, 850), (236, 718), (460, 550), (979, 899)):
+        for zoom in (0.65, 1.0, 2.0):
+            base = CameraState.from_config(config, Vec3(x, 0, z), 512, 236, zoom=zoom)
+            fast = affine_camera_from_perspective(
+                base,
+                AffineProjectionProfile.from_config(config),
+                base_distance=float(config["camera"]["base_distance"]),
+                fx_offset_x=0.4,
+                fx_offset_y=-0.7,
+            )
+            reference = SimpleNamespace(
+                project=fast.project,
+                viewport_width=fast.viewport_width,
+                viewport_height=fast.viewport_height,
+            )
+            calls = []
+            for camera in (reference, fast):
+                drawn = []
+                draw_boardwalk(
+                    SimpleNamespace(
+                        pyxel=SimpleNamespace(
+                            tri=lambda *a, drawn=drawn: drawn.append(("tri", a)),
+                            line=lambda *a, drawn=drawn: drawn.append(("line", a)),
+                        )
+                    ),
+                    SimpleNamespace(august_recovered=True),
+                    camera,
+                )
+                calls.append(drawn)
+            assert calls[0] == calls[1]

@@ -328,10 +328,9 @@ class Scene:
                     setattr(self.renderer, key, cache.copy())
         self.renderer.prelude = prelude
         self.renderer.flower_positions = {}
-        from drift_with_me.august_scenery import planks
+        from drift_with_me.august_scenery import near_boardwalk_plank
         from drift_with_me.northeast_park import PAVING
 
-        plank_centers = tuple((x, z) for x, z, _, _ in planks())
         for cut in ("water", "nw", "ne"):
             reference = Prelude(phase="dialogue" if cut == "water" else cut + "_pan", elapsed=4)
             camera = self.camera(app, reference)
@@ -389,7 +388,7 @@ class Scene:
                     (ground.x - x) ** 2 + (ground.y - z) ** 2 < radius**2 for x, z, radius in clear
                 ):
                     continue
-                if any((ground.x - x) ** 2 + (ground.y - z) ** 2 < 11**2 for x, z in plank_centers):
+                if near_boardwalk_plank(ground.x, ground.y):
                     continue
                 if cut == "ne" and any(
                     x0 <= ground.x <= x1 and z0 <= ground.y <= z1 for x0, z0, x1, z1 in PAVING

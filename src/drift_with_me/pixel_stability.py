@@ -6,7 +6,11 @@ import math
 import operator
 from collections import OrderedDict
 
-MAX_TEXTURES = 32
+# The old 32-entry cap thrashed on dense scenery with many small sprites.
+# Retain more small immutable rasters without exceeding the old worst-case
+# 32 * 256 * 256 indexed-pixel budget.
+MAX_TEXTURES = 128
+MAX_TEXTURE_PIXELS = 2 * 1024 * 1024
 MAX_SOURCES = 64
 MAX_SOURCE_PIXELS = 1024 * 1024
 HEX_COLORS = "0123456789abcdef"
@@ -41,6 +45,7 @@ class StableNearest:
     def reset(self):
         self.maps = OrderedDict()
         self.textures = OrderedDict()
+        self.texture_pixels = 0
         self.sources = OrderedDict()
         self.source_pixels = 0
         self.source_reads = 0
@@ -180,10 +185,13 @@ class StableNearest:
             image = pyxel.Image(width, height)
             image.set(0, 0, rows)
             self.textures[key] = (image, source_image)
+            self.texture_pixels += width * height
             self.builds += 1
-            while len(self.textures) > MAX_TEXTURES:
-                self.textures.popitem(last=False)
-        self.textures.move_to_end(key)
+            while len(self.textures) > MAX_TEXTURES or self.texture_pixels > MAX_TEXTURE_PIXELS:
+                old_key, _ = self.textures.popitem(last=False)
+                self.texture_pixels -= len(old_key[1]) * len(old_key[2])
+        if key in self.textures:
+            self.textures.move_to_end(key)
         pyxel.blt(
             p.anchor_x + left,
             p.anchor_y + top,

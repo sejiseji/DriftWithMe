@@ -50,18 +50,50 @@ def planks():
     return tuple(result)
 
 
+# Exactly the authored 11-world-unit clearance used to place ending flowers.
+PLANK_CLEARANCE = 11.0
+
+
+@lru_cache(maxsize=1)
+def _plank_clearance_index():
+    cells = {}
+    for x, z, _corners, _tone in planks():
+        key = (math.floor(x / PLANK_CLEARANCE), math.floor(z / PLANK_CLEARANCE))
+        cells.setdefault(key, []).append((x, z))
+    return {key: tuple(values) for key, values in cells.items()}
+
+
+def near_boardwalk_plank(x, z):
+    """Same strict Euclidean clearance, examining only the nine possible cells."""
+    cx, cz = math.floor(x / PLANK_CLEARANCE), math.floor(z / PLANK_CLEARANCE)
+    cells = _plank_clearance_index()
+    return any(
+        (x - px) ** 2 + (z - pz) ** 2 < PLANK_CLEARANCE**2
+        for dx in (-1, 0, 1)
+        for dz in (-1, 0, 1)
+        for px, pz in cells.get((cx + dx, cz + dz), ())
+    )
+
+
 def draw_boardwalk(renderer, model, camera):
     if not getattr(model, "august_recovered", False):
         return
     p = renderer.pyxel
+    if type(camera) is AffineCameraState:
+        project = prepare_affine_projector(camera)
+    else:
+
+        def project(x, y, z):
+            return camera.project(Vec3(x, y, z))
+
     for x, z, corners, _tone in planks():
-        center = camera.project(Vec3(x, 0, z))
+        center = project(x, 0, z)
         if center is None or not (
             -40 < center.x < camera.viewport_width + 40
             and -30 < center.y < camera.viewport_height + 30
         ):
             continue
-        q = tuple(camera.project(v) for v in corners)
+        q = tuple(project(v.x, v.y, v.z) for v in corners)
         if any(v is None for v in q):
             continue
         a, b, c, d = q

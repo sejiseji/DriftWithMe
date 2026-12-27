@@ -143,7 +143,7 @@ def test_offscreen_skips_raster_build_but_preserves_axis_history_and_reentry():
         width=512,
         height=236,
         Image=FakeImage,
-        blt=lambda *a, **kw: draws.append(a[2].rows),
+        blt=lambda *a, draws=draws, **kw: draws.append(a[2].rows),
     )
     reference_px = SimpleNamespace(Image=FakeImage, blt=lambda *a, **kw: None)
     definition = SimpleNamespace(anchor_px=(2, 4), world_size=(4, 4), colkey=0)
@@ -194,3 +194,43 @@ def test_axis_history_matches_reference_when_scaling_clipping_and_repeating():
             expected[j] = v
         prior[key] = scale, expected
         assert stable.axis(key, scale, start, end, anchor) == tuple(expected.values())
+
+
+def test_dense_texture_cache_reuses_identical_rasters_with_bounded_pixel_budget(monkeypatch):
+    from drift_with_me import pixel_stability
+
+    definition = SimpleNamespace(anchor_px=(2, 4), world_size=(4, 4), colkey=0)
+    frames = [
+        SimpleNamespace(
+            width=4, height=4, u=0, v=0, image=FakeImage(4, 4, i % 16), source_hash=str(i)
+        )
+        for i in range(80)
+    ]
+    outputs = []
+    builds = []
+    for limit in (32, 128):
+        monkeypatch.setattr(pixel_stability, "MAX_TEXTURES", limit)
+        draws = []
+        px = SimpleNamespace(
+            Image=FakeImage, blt=lambda *a, draws=draws, **kw: draws.append(a[2].rows)
+        )
+        renderer = StableNearest()
+        for _ in range(3):
+            for i, frame in enumerate(frames):
+                assert renderer.draw(px, frame, definition, place(scale=1), instance=str(i))
+                assert renderer.texture_pixels <= pixel_stability.MAX_TEXTURE_PIXELS
+        outputs.append(draws)
+        builds.append(renderer.builds)
+    assert outputs[0] == outputs[1]
+    assert builds == [240, 80]
+
+    # A small pixel budget must evict regardless of the higher count cap.
+    monkeypatch.setattr(pixel_stability, "MAX_TEXTURE_PIXELS", 72)
+    for frame in frames:
+        assert renderer.draw(px, frame, definition, place(scale=1.5))
+        assert renderer.texture_pixels <= 72
+        assert renderer.texture_pixels == sum(
+            len(key[1]) * len(key[2]) for key in renderer.textures
+        )
+    renderer.reset()
+    assert renderer.texture_pixels == 0
