@@ -180,10 +180,14 @@ class MapObjectivesMixin:
         lines = tuple(
             line
             for goal in goals
-            for line in self.wrap_office_dialogue_text(goal.display_text(), int(rect.width), style)
+            for line in self.wrap_office_dialogue_text(
+                self.display_text(goal.display_text()), int(rect.width), style
+            )
         )
         pages = tuple(lines[i : i + capacity] for i in range(0, len(lines), capacity))
         signature = (self.office.active_field_task.task_id, major.text, mode, goals)
+        if getattr(self, "display_language", "ja") != "ja":
+            signature += (self.display_language,)
         if getattr(self, "map_objective_signature", None) != signature:
             self.map_objective_signature = signature
             self.map_objective_page = 0

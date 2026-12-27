@@ -111,7 +111,7 @@
         "kind": "",
         "portrait_id": "ura_matte"
       },
-      "initial_purpose": "点検口の確認報告",
+      "initial_purpose": "お戻りでしたか。点検口の件、何か分かりましたか？",
       "document_status": "なし",
       "questions": [
         {
@@ -134,7 +134,7 @@
         "kind": "",
         "portrait_id": "sagan_matte"
       },
-      "initial_purpose": "資材の運搬経路の報告",
+      "initial_purpose": "おう、戻ったか！ 資材を運ぶ道はどうだった？",
       "document_status": "なし",
       "questions": [
         {

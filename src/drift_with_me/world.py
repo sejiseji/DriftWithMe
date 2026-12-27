@@ -710,12 +710,20 @@ class WorldData:
     def query_visible_static_objects(
         self, camera: CameraState, screen_margin_px: float
     ) -> StaticVisibilityQuery:
-        chunk_ids: list[tuple[int, int]] = []
+        from drift_with_me.map_acceleration import visible_chunk_flags
+
+        accelerated = visible_chunk_flags(self, camera, screen_margin_px)
+        chunk_ids = (
+            list(accelerated)
+            if accelerated is not None
+            else [
+                chunk_id
+                for chunk_id in self.chunk_ids
+                if self.chunk_may_be_visible(chunk_id, camera, screen_margin_px)
+            ]
+        )
         candidate_ids: set[str] = set()
-        for chunk_id in self.chunk_ids:
-            if not self.chunk_may_be_visible(chunk_id, camera, screen_margin_px):
-                continue
-            chunk_ids.append(chunk_id)
+        for chunk_id in chunk_ids:
             for obj in self._visual_index.get(chunk_id, ()):
                 candidate_ids.add(obj.id)
         return StaticVisibilityQuery(

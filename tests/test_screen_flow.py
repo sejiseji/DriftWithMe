@@ -359,3 +359,24 @@ console.log(JSON.stringify(samples));
     assert snapshot(app) == before
     assert app.progress_store.browser.items == records
     assert snapshot(original) == original_state
+
+
+def test_fully_opaque_field_transition_skips_only_hidden_base_draw():
+    from drift_with_me.field_transition import FieldTransition
+
+    app = subject()
+    app.field_transition = FieldTransition("out", (("Jack", "A"), ("Fuse", "B")), phase="black")
+    calls = []
+    app.lifecycle_draw_allowed = lambda: True
+    app.draw_active_scene = lambda: calls.append("base")
+    app.draw_week_transition = lambda: calls.append("week")
+    app.draw_field_transition = lambda: calls.append("field")
+    app.draw_collectible_notice = lambda: calls.append("notice")
+    app.lifecycle_did_draw = lambda: calls.append("drawn")
+    app.draw()
+    assert calls == ["week", "field", "notice", "drawn"]
+    app.field_transition.phase = "fade_in"
+    app.field_transition.elapsed = 0.2
+    calls.clear()
+    app.draw()
+    assert calls == ["base", "week", "field", "notice", "drawn"]

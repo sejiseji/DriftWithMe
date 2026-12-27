@@ -289,7 +289,11 @@ def test_wtr001_active_rects_are_screen_specific() -> None:
     assert app.pause_button_rect() in app.active_ui_rects()
 
     app.screen = AppScreen.WATER_STUDY
-    assert app.active_ui_rects() == (app.water_study_close_rect(),)
+    assert app.active_ui_rects() == (
+        app.water_study_close_rect(),
+        app.water_study_settings_rect(),
+        *(rect for _, rect in app.language_button_rects()),
+    )
 
 
 def test_water_study_jack_float_is_deterministic_and_world_independent() -> None:
@@ -674,6 +678,12 @@ def test_water_study_draws_large_pause_title_and_raises_close_label(monkeypatch)
         lambda *args, **kwargs: button_calls.append((args, kwargs)),
     )
 
+    app.screen = AppScreen.WATER_STUDY
+    monkeypatch.setattr(app, "ui", lambda key: "設定" if key == "ui.settings" else key)
+    language_calls = []
+    monkeypatch.setattr(
+        app, "draw_office_button", lambda *args, **kwargs: language_calls.append((args, kwargs))
+    )
     app.draw_water_study()
 
     title_width, title_height = app_module.pixel_text_size("PAUSE", 3)
@@ -685,9 +695,13 @@ def test_water_study_draws_large_pause_title_and_raises_close_label(monkeypatch)
         7,
     )
     assert title_kwargs == {"scale": 3}
-    close_args, close_kwargs = button_calls[0]
+    settings_args, _ = button_calls[0]
+    assert settings_args[:3] == (app.water_study_settings_rect(), "設定", 5)
+    close_args, close_kwargs = button_calls[1]
     assert close_args[0] == app.water_study_close_rect()
-    assert close_args[1:3] == ("CLOSE", 5)
+    assert close_args[1:3] == ("閉じる", 5)
+    assert [args[1] for args, _ in language_calls] == ["日本語", "English"]
+    assert [args[2] for args, _ in language_calls] == [10, 5]
     assert close_kwargs["text_offset_y"] == -2
 
 

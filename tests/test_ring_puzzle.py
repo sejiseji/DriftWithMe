@@ -612,3 +612,47 @@ def test_intro_two_lines_three_second_delay_and_no_help_or_overlap():
     app.ring_preview.phase = "unlocking"
     assert not app.update_ring_intro(5)
     assert app.ring_intro_done
+
+
+def test_grid_palette_reuses_high_slots_after_cloud_shadow_and_restores():
+    from types import SimpleNamespace
+
+    from drift_with_me.input import Rect
+    from drift_with_me.ring_puzzle import RingPuzzlePreviewMixin
+
+    class Colors:
+        def __init__(self, data):
+            self.data = data[:]
+
+        def to_list(self):
+            return self.data[:]
+
+        def from_list(self, data):
+            assert len(data) <= 256
+            self.data = data[:]
+
+    class Preview(RingPuzzlePreviewMixin):
+        def office_rect(self, x, y, width, height):
+            return Rect(x, y, width, height)
+
+    for count in (232, 256):
+        original = list(range(count))
+        colors = Colors(original)
+        drawn = []
+        app = Preview()
+        app.runtime = SimpleNamespace(screen_width=512, screen_height=236)
+        app.pyxel = SimpleNamespace(
+            colors=colors,
+            line=lambda *a, drawn=drawn: drawn.append(a[-1]),
+            rect=lambda *a, drawn=drawn: drawn.append(a[-1]),
+        )
+        for t in (0, 2, 4, 6):
+            app.presentation_time = t
+            app.draw_ring_background_grid()
+            assert colors.data[:16] == original[:16]
+            assert len(colors.data) == 256
+            assert 0 <= min(drawn) <= max(drawn) <= 255
+        assert app.ring_grid_palette_base == 160
+        app.restore_ring_grid_palette()
+        assert colors.data == original
+        assert app.ring_grid_original_palette is None

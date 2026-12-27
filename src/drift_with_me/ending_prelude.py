@@ -149,15 +149,23 @@ class SceneRenderer(Renderer):
         source = frame.source
         if source is not None:
             rows = source.rows
-            bottom = max(
-                (
-                    y + 1
-                    for y, row in enumerate(rows)
-                    if any(int(c, 16) != definition.colkey for c in row)
-                ),
-                default=definition.hex_height,
-            )
-            definition = replace(definition, anchor_px=(definition.anchor_px[0], bottom))
+            # Source is immutable, and its last opaque row never depends on camera.
+            cache = getattr(self, "_opaque_bottom_cache", None)
+            if cache is None:
+                cache = self._opaque_bottom_cache = {}
+            key = (id(source), definition.colkey)
+            item = cache.get(key)
+            if item is None:
+                bottom = next(
+                    (
+                        y + 1
+                        for y in range(len(rows) - 1, -1, -1)
+                        if any(int(c, 16) != definition.colkey for c in rows[y])
+                    ),
+                    definition.hex_height,
+                )
+                item = cache[key] = (source, bottom)
+            definition = replace(definition, anchor_px=(definition.anchor_px[0], item[1]))
         scale = camera.effective_scale * min(
             definition.world_size[0] / definition.hex_width,
             definition.world_size[1] / definition.hex_height,
@@ -273,7 +281,9 @@ class SceneRenderer(Renderer):
 class Scene:
     def __init__(self, app, prelude):
         # Never bind the snapshot back into the game, office, garden or save store.
-        self.model = deepcopy(app.model)
+        # The model immediately receives a separately constructed world below;
+        # avoid copying its static map and transient accelerator handles twice.
+        self.model = deepcopy(app.model, {id(app.model.world): app.model.world})
         self.model.enemies = []
         self.model.combat_session = None
         self.model.interaction = None
@@ -303,6 +313,19 @@ class Scene:
         self.model.config["shallow_water"]["surface_tiles_enabled"] = False
         self.model.config["shallow_water"]["shoreline_tiles_enabled"] = False
         self.renderer = SceneRenderer(app.pyxel, app.sprite_assets)
+        # Copy only immutable render cache values; keep the ending renderer's
+        # mutable state and eviction policy separate from the gameplay renderer.
+        previous = getattr(app, "renderer", None)
+        if previous is not None:
+            for key in (
+                "_atmosphere_dither_cache",
+                "_ground_source_pixels",
+                "_grass_blade_cache",
+                "_grassland_transition_cell_cache",
+            ):
+                cache = getattr(previous, key, None)
+                if cache is not None:
+                    setattr(self.renderer, key, cache.copy())
         self.renderer.prelude = prelude
         self.renderer.flower_positions = {}
         from drift_with_me.august_scenery import planks

@@ -47,6 +47,7 @@ from drift_with_me.july_week1 import (
 from drift_with_me.july_week2 import JulyWeek2Mixin
 from drift_with_me.july_week3 import JulyWeek3Mixin
 from drift_with_me.july_week4 import JulyWeek4Mixin
+from drift_with_me.language import LANGUAGES, LanguageStore
 from drift_with_me.lifecycle import LifecycleMixin
 from drift_with_me.map_objectives import MapObjectivesMixin
 from drift_with_me.math3d import (
@@ -523,6 +524,10 @@ class DriftWithMeApp(
         self.first_sight_conversation = None
         debug_requested = debug_launch_requested() if week_debug is None else week_debug
         self.progress_store = ProgressStore(enabled=not headless)
+        self.language_store = LanguageStore(enabled=not headless)
+        self.display_language = self.language_store.load(
+            str(self.runtime.raw.get("ui", {}).get("locale", "ja"))
+        )
         self.saved_progress = None if debug_requested else self.progress_store.load()
         self.initialize_ui_trace(ui_trace)
         self.initialize_week_debug(debug_requested)
@@ -626,12 +631,13 @@ class DriftWithMeApp(
         )
         self._pyxel_input_ready = True
         pyxel.mouse(True)
-        self.ui_text = load_ui_text_renderer(pyxel, self.runtime)
+        self.ui_text = load_ui_text_renderer(pyxel, self.runtime, self.display_language)
         self.sprite_assets = load_runtime_sprite_library(pyxel, self.runtime.raw)
         for error in self.sprite_assets.errors:
             print(f"asset_error: {error}")
         self.audio.setup(pyxel)
         self.renderer = Renderer(pyxel, self.sprite_assets)
+        self.renderer.display_text = self.display_text
         self.renderer.wide_grass_lod = True
         pyxel.run(self.update, self.draw)
 
@@ -811,6 +817,11 @@ class DriftWithMeApp(
         elapsed = self.consume_elapsed()
         self.frame += 1
         self.pointer_snapshot = self.read_pointer_snapshot()
+        if (
+            self.screen in (AppScreen.START, AppScreen.PAUSE, AppScreen.WATER_STUDY)
+            and self.handle_language_pointer_controls()
+        ):
+            return
         if self.screen == AppScreen.PLAY and counter_guide.wait_for_action(self):
             return
         self.presentation_time += elapsed
@@ -922,7 +933,65 @@ class DriftWithMeApp(
     def new_game_button_rect(self) -> Rect:
         return self.office_rect(156, 110, 200, 23)
 
+    def language_button_rects(self) -> tuple[tuple[str, Rect], ...]:
+        if self.screen == AppScreen.START:
+            return (
+                ("ja", self.office_rect(154, 214, 100, 20)),
+                ("en", self.office_rect(258, 214, 100, 20)),
+            )
+        if self.screen == AppScreen.WATER_STUDY and not self.water_settings_visible():
+            close = self.water_study_close_rect()
+            # Keep the central PAUSE title and drifting Jack unobstructed.
+            width = 92.0 if self.runtime.profile.name == "high" else 80.0
+            return (
+                ("ja", Rect(8.0, close.y, width, close.height)),
+                ("en", Rect(12.0 + width, close.y, width, close.height)),
+            )
+        panel = self.pause_panel_rect()
+        gap = 4.0
+        y = panel.y + panel.height + gap
+        h = min(26.0, self.runtime.screen_height - y - 3)
+        w = min(108.0, panel.width / 2 - 6)
+        center = panel.x + panel.width / 2
+        return (("ja", Rect(center - w - 2, y, w, h)), ("en", Rect(center + 2, y, w, h)))
+
+    def choose_language(self, language: str) -> bool:
+        if language not in LANGUAGES:
+            return False
+        if language == getattr(self, "display_language", "ja"):
+            return True
+        self.display_language = language
+        self.office_answer_display_page = 0
+        self.ui_renderer.resources.locale = language
+        store = getattr(self, "language_store", None)
+        if store is not None:
+            self.language_saved = store.choose(language)
+        return True
+
+    def handle_language_pointer_controls(self) -> bool:
+        # One accepted menu action; no input leaks to start/resume/reset.
+        if self.screen not in (AppScreen.START, AppScreen.PAUSE, AppScreen.WATER_STUDY):
+            return False
+        for locale, rect in self.language_button_rects():
+            if self.mouse_pressed_in(rect):
+                self.choose_language(locale)
+                return True
+        return False
+
+    def draw_language_buttons(self) -> None:
+        selected = getattr(self, "display_language", "ja")
+        for locale, rect in self.language_button_rects():
+            self.draw_office_button(
+                rect,
+                "日本語" if locale == "ja" else "English",
+                10 if locale == selected else 5,
+                text_color=0 if locale == selected else 7,
+                translate=False,
+            )
+
     def update_start_screen(self) -> None:
+        if self.handle_language_pointer_controls():
+            return
         if self.new_game_confirmation:
             if self.key_pressed("KEY_ESCAPE", "KEY_X") or self.mouse_pressed_in(
                 self.new_game_button_rect()
@@ -1287,6 +1356,7 @@ class DriftWithMeApp(
             return False
         self.office_answer_case_id = case.case_id
         self.office_answer_question_id = question_id
+        self.office_answer_display_page = 0
         return True
 
     def cycle_office_answer_reference(self) -> bool:
@@ -1302,6 +1372,15 @@ class DriftWithMeApp(
         if not answered:
             return False
         selected = self.sync_office_answer_reference()
+        if selected in answered:
+            current = self.selected_office_answer()
+            if current is not None:
+                pages, _style, _marker = self.office_answer_display_pages(*current)
+                index = getattr(self, "office_answer_display_page", 0)
+                if index + 1 < len(pages):
+                    self.office_answer_display_page = index + 1
+                    return True
+        self.office_answer_display_page = 0
         next_index = (
             0 if selected not in answered else (answered.index(selected) + 1) % len(answered)
         )
@@ -1352,6 +1431,8 @@ class DriftWithMeApp(
                 for line in active_lines
             )
         signature = (case.case_id, recent, reporting)
+        if getattr(self, "display_language", "ja") != "ja":
+            signature += (self.display_language,)
         if playback.signature == signature:
             return playback
 
@@ -1369,7 +1450,9 @@ class DriftWithMeApp(
                     voice_preset=voice_for_speaker(speaker),
                 )
                 for line in self.wrap_office_hanging_text(
-                    f"{speaker}: {text}", max(1, int(content_rect.width)), style_name
+                    f"{self.display_text(speaker)}: {self.display_text(text)}",
+                    max(1, int(content_rect.width)),
+                    style_name,
                 )
             )
             pages.extend(
@@ -1399,7 +1482,9 @@ class DriftWithMeApp(
         lines = tuple(
             OfficeDialogueLine(line.text, False, line.indent_px, speaker=SUPERVISOR_NAME)
             for line in self.wrap_office_hanging_text(
-                f"{SUPERVISOR_NAME}: {advice}", int(content.width), "office_japanese"
+                f"{self.display_text(SUPERVISOR_NAME)}: {self.display_text(advice)}",
+                int(content.width),
+                "office_japanese",
             )
         )
         self.office_consultation_started_at = float(getattr(self, "presentation_time", 0.0))
@@ -1439,6 +1524,28 @@ class DriftWithMeApp(
             return
         self.office_consultation = None
 
+    def wrap_english_display(
+        self, text: str, width: int, style: str, indent: int = 0
+    ) -> tuple[str, ...]:
+        """Word-first wrapping of display text; only split overlong individual words."""
+        result = []
+        current = ""
+        for word in text.split():
+            available = max(1, width - (indent if result else 0))
+            candidate = f"{current} {word}" if current else word
+            if current and self.ui_renderer.text_width(candidate, style) > available:
+                result.append(current)
+                current = ""
+            for char in word if not current else " " + word:
+                available = max(1, width - (indent if result else 0))
+                if current and self.ui_renderer.text_width(current + char, style) > available:
+                    result.append(current)
+                    current = ""
+                current += char
+        if current:
+            result.append(current)
+        return tuple(result) or ("",)
+
     def wrap_office_dialogue_text(
         self,
         text: str,
@@ -1447,6 +1554,8 @@ class DriftWithMeApp(
     ) -> tuple[str, ...]:
         if not text:
             return ("",)
+        if getattr(self, "display_language", "ja") == "en" and not self.ui_text_has_japanese(text):
+            return self.wrap_english_display(text, max_width, style_name)
         lines: list[str] = []
         current = ""
         for char in text:
@@ -1486,6 +1595,13 @@ class DriftWithMeApp(
         )
         if indent_px >= max_width:
             indent_px = 0
+        if getattr(self, "display_language", "ja") == "en" and not self.ui_text_has_japanese(text):
+            return tuple(
+                OfficeWrappedTextLine(line, 0 if index == 0 else indent_px)
+                for index, line in enumerate(
+                    self.wrap_english_display(text, max_width, style_name, indent_px)
+                )
+            )
 
         lines: list[str] = []
         current = ""
@@ -1994,7 +2110,16 @@ class DriftWithMeApp(
             self.pyxel.dither(1.0)
 
     def update_pause_screen(self) -> None:
+        if self.handle_language_pointer_controls():
+            return
         pyxel = self.pyxel
+        if self.water_reset_confirmation_visible():
+            if pyxel.btnp(pyxel.KEY_ESCAPE) or self.mouse_pressed_in(self.resume_button_rect()):
+                self.water_study_reset_confirmation = False
+            elif self.mouse_pressed_in(self.pause_reset_button_rect()):
+                self.water_study_reset_confirmation = False
+                self.reset_scene_for_debug()
+            return
         self.pointer.cancel()
         self.cancel_double_tap_move_gesture()
         self.model.cancel_auto_move()
@@ -2004,6 +2129,9 @@ class DriftWithMeApp(
             self.resume_from_pause()
             return
         if pyxel.btnp(pyxel.KEY_R):
+            if self.water_settings_visible():
+                self.water_study_reset_confirmation = True
+                return
             self.reset_scene_for_debug()
         if pyxel.btnp(pyxel.KEY_F):
             self.fill_resources_for_debug()
@@ -2020,8 +2148,23 @@ class DriftWithMeApp(
         if self.pointer_snapshot.pressed:
             return
 
+    def water_settings_visible(self) -> bool:
+        return getattr(self, "screen", None) == AppScreen.WATER_STUDY and getattr(
+            self, "water_study_settings_open", False
+        )
+
+    def water_reset_confirmation_visible(self) -> bool:
+        return self.water_settings_visible() and getattr(
+            self, "water_study_reset_confirmation", False
+        )
+
     def resume_from_pause(self) -> None:
-        self.screen = AppScreen.PLAY
+        if self.water_reset_confirmation_visible():
+            self.water_study_reset_confirmation = False
+        elif self.water_settings_visible():
+            self.water_study_settings_open = False
+        else:
+            self.screen = AppScreen.PLAY
         self.cancel_double_tap_move_gesture()
         self.previous_time = None
 
@@ -2057,6 +2200,8 @@ class DriftWithMeApp(
             )
         self.clear_world_input_latches()
         self.water_study_clock = 0.0
+        self.water_study_settings_open = False
+        self.water_study_reset_confirmation = False
         self.reset_water_specular_flash()
         self.reset_water_study_jack_float()
         self.screen = AppScreen.WATER_STUDY
@@ -2088,6 +2233,8 @@ class DriftWithMeApp(
             return False
         self.clear_world_input_latches()
         self.previous_time = None
+        self.water_study_settings_open = False
+        self.water_study_reset_confirmation = False
         self.screen = AppScreen.PLAY
         return True
 
@@ -2108,7 +2255,10 @@ class DriftWithMeApp(
         if menu_key is None or not pyxel.btnp(menu_key):
             return False
         if self.screen == AppScreen.WATER_STUDY:
-            self.exit_water_study()
+            if self.water_settings_visible():
+                self.resume_from_pause()
+            else:
+                self.exit_water_study()
             return True
         if self.can_open_water_study():
             self.enter_water_study()
@@ -2116,8 +2266,19 @@ class DriftWithMeApp(
         return False
 
     def update_water_study_screen(self, elapsed: float) -> None:
+        if self.water_settings_visible():
+            # Reuse the existing pause controls; water and world remain stopped
+            # behind the settings modal.
+            self.update_pause_screen()
+            return
         if self.mouse_pressed_in(self.water_study_close_rect()):
             self.exit_water_study()
+            return
+        if self.mouse_pressed_in(self.water_study_settings_rect()):
+            self.water_study_settings_open = True
+            self.clear_world_input_latches()
+            return
+        if self.handle_language_pointer_controls():
             return
         loader = getattr(self, "water_study_loader", None)
         if loader is not None and (
@@ -2698,7 +2859,10 @@ class DriftWithMeApp(
             self.resume_from_pause()
             return True
         if self.mouse_pressed_in(self.pause_reset_button_rect()):
-            self.reset_scene_for_debug()
+            if self.water_settings_visible():
+                self.water_study_reset_confirmation = True
+            else:
+                self.reset_scene_for_debug()
             return True
         if self.mouse_pressed_in(self.pause_audio_button_rect()):
             self.audio.toggle_mute()
@@ -3613,8 +3777,33 @@ class DriftWithMeApp(
 
     def active_ui_rects(self) -> tuple[Rect, ...]:
         screen = getattr(self, "screen", AppScreen.PLAY)
+        if screen == AppScreen.START:
+            return (
+                self.continue_button_rect(),
+                self.new_game_button_rect(),
+                self.sound_button_rect(),
+                *(rect for _, rect in self.language_button_rects()),
+            )
+        if self.water_reset_confirmation_visible():
+            return (
+                self.resume_button_rect(),
+                self.pause_reset_button_rect(),
+                *(rect for _, rect in self.language_button_rects()),
+            )
+        if screen == AppScreen.PAUSE or self.water_settings_visible():
+            return (
+                self.resume_button_rect(),
+                self.pause_reset_button_rect(),
+                self.pause_audio_button_rect(),
+                self.pause_dev_entry_button_rect(),
+                *(rect for _, rect in self.language_button_rects()),
+            )
         if screen == AppScreen.WATER_STUDY:
-            return (self.water_study_close_rect(),)
+            return (
+                self.water_study_close_rect(),
+                self.water_study_settings_rect(),
+                *(rect for _, rect in self.language_button_rects()),
+            )
         if screen == AppScreen.OFFICE:
             from drift_with_me.screen_flow import resolve_state
 
@@ -3967,6 +4156,11 @@ class DriftWithMeApp(
         height = 24.0 if self.runtime.profile.name != "high" else 28.0
         return Rect(float(self.runtime.screen_width) - width - 8.0, 10.0, width, height)
 
+    def water_study_settings_rect(self) -> Rect:
+        close = self.water_study_close_rect()
+        width = 100.0 if self.runtime.profile.name == "high" else 84.0
+        return Rect(close.x - width - 4.0, close.y, width, close.height)
+
     def progress_target_screen_rect(self, interaction) -> Rect | None:
         camera = self.scene_camera(self.camera())
         if interaction.kind == "energy_refill":
@@ -4025,9 +4219,16 @@ class DriftWithMeApp(
         if not self.lifecycle_draw_allowed():
             return
         try:
-            self.draw_active_scene()
             trace = getattr(self, "ui_trace", None)
-            if trace is None or not trace.sheet:
+            field_transition = getattr(self, "field_transition", None)
+            draw_overlays = trace is None or not trace.sheet
+            # The field transition overlays an entirely opaque rectangle here.
+            # Skip only invisible base rendering; the transition and update
+            # handlers, release gates, notice and trace still run normally.
+            covered = draw_overlays and getattr(field_transition, "darkness", 0.0) >= 1.0
+            if not covered:
+                self.draw_active_scene()
+            if draw_overlays:
                 self.draw_week_transition()
                 self.draw_field_transition()
                 self.draw_collectible_notice()
@@ -4238,6 +4439,7 @@ class DriftWithMeApp(
             self.office_rect(32, 180, 448, 34), self.progress_store.message, 10, align="center"
         )
         self.draw_system_button(self.sound_button_rect(), self.sound_visual_rect(), "sound")
+        self.draw_language_buttons()
         if getattr(self, "swarm_field_enabled", False):
             self.pyxel.text(8, self.runtime.screen_height - 10, "F5: SWARM FIELD TEST", 10)
 
@@ -4439,6 +4641,33 @@ class DriftWithMeApp(
         answer_selected: bool,
     ) -> None:
         base_color = 13 if asked else 7
+        if getattr(self, "display_language", "ja") == "en":
+            label = self.display_text(label)
+            number = f"{index + 1}."
+            prefix = " [x] " if asked else " "
+            inner = Rect(rect.x + 3, rect.y, max(1, rect.width - 6), rect.height)
+            styles = ("office_japanese_button", "office_english_small", "office_english_tiny")
+            style = next(
+                (
+                    name
+                    for name in styles
+                    if self.ui_renderer.text_width(number + prefix + label, name) <= inner.width
+                    and self.ui_renderer.visual_vertical_metrics(name)[1] <= inner.height
+                ),
+                styles[-1],
+            )
+            label = self.ui_renderer.fit_text(
+                label,
+                max(1, int(inner.width) - self.ui_renderer.text_width(number + prefix, style)),
+                style,
+            )
+            self.draw_office_colored_text_in_rect(
+                inner,
+                ((number, 10 if answer_selected else base_color), (prefix + label, base_color)),
+                preferred_styles=(style,),
+                align="center",
+            )
+            return
         self.draw_office_colored_text_in_rect(
             Rect(rect.x + 3, rect.y, rect.width - 6, rect.height),
             (
@@ -4449,20 +4678,79 @@ class DriftWithMeApp(
             align="center",
         )
 
+    def office_answer_display_pages(self, index: int, question):
+        """Keep every answer reference readable in the footer, in either locale."""
+        rect = self.office_answer_footer_rect()
+        english = getattr(self, "display_language", "ja") == "en"
+        if english:
+            text = f"Answer {index + 1}: {self.display_text(question.answer_summary)}"
+        else:
+            text = f"回答{self.office_question_number(index)}：{question.answer_summary}"
+        wrap = self.wrap_english_display if english else self.wrap_office_dialogue_text
+        styles = ("office_japanese", "office_english_small", "office_english_tiny")
+        if not english:
+            legacy = self.office_text_style(rect)
+            if self.ui_renderer.text_width(text, legacy) <= rect.width:
+                return ((text,),), legacy, 0
+        for style in styles:
+            _, height = self.ui_renderer.visual_vertical_metrics(style)
+            capacity = max(1, int(rect.height // height))
+            lines = wrap(text, int(rect.width), style)
+            if len(lines) <= capacity:
+                return (lines,), style, 0
+        style = styles[-1]
+        _, height = self.ui_renderer.visual_vertical_metrics(style)
+        capacity = max(1, int(rect.height // height))
+        marker = self.ui_renderer.text_width("99/99", style) + 4
+        lines = wrap(text, max(1, int(rect.width - marker)), style)
+        return tuple(lines[i : i + capacity] for i in range(0, len(lines), capacity)), style, marker
+
     def draw_office_answer_reference(self) -> None:
         selected = self.selected_office_answer()
         if selected is None:
             return
         index, question = selected
-        self.draw_office_colored_text_in_rect(
-            self.office_answer_footer_rect(),
-            (
-                ("回答", 13),
-                (self.office_question_number(index), 10),
-                (f"：{question.answer_summary}", 13),
-            ),
-            preferred_styles=("office_japanese", "office_japanese_button"),
-        )
+        english = getattr(self, "display_language", "ja") == "en"
+        pages, style, marker = self.office_answer_display_pages(index, question)
+        rect = self.office_answer_footer_rect()
+        number = self.office_question_number(index)
+        if not english and len(pages) == 1 and len(pages[0]) == 1:
+            # Preserve the original short Japanese layout and yellow number.
+            self.draw_office_colored_text_in_rect(
+                rect,
+                (("回答", 13), (number, 10), (f"：{question.answer_summary}", 13)),
+                preferred_styles=(style,),
+            )
+            return
+        page = min(getattr(self, "office_answer_display_page", 0), len(pages) - 1)
+        lines = pages[page]
+        _, height = self.ui_renderer.visual_vertical_metrics(style)
+        top = rect.y + (rect.height - height * len(lines)) / 2
+        for i, line in enumerate(lines):
+            line_rect = Rect(rect.x, top + i * height, rect.width - marker, height)
+            if not english and page == 0 and i == 0 and line.startswith(f"回答{number}"):
+                self.draw_office_colored_text_in_rect(
+                    line_rect,
+                    (("回答", 13), (number, 10), (line[len("回答" + number) :], 13)),
+                    preferred_styles=(style,),
+                )
+            else:
+                self.draw_office_text_in_rect(
+                    line_rect,
+                    line,
+                    13,
+                    preferred_styles=(style,),
+                    translate=False,
+                )
+        if len(pages) > 1:
+            self.draw_office_text_in_rect(
+                Rect(rect.x + rect.width - marker, top, marker, height),
+                f"{page + 1}/{len(pages)}",
+                10,
+                preferred_styles=(style,),
+                align="right",
+                translate=False,
+            )
 
     @staticmethod
     def office_visitor_info_lines(case: CaseDefinition) -> tuple[str, ...]:
@@ -4676,6 +4964,7 @@ class DriftWithMeApp(
                 line.text[:visible_count],
                 self.office_dialogue_line_color(line),
                 preferred_styles=("office_japanese", "office_japanese_button"),
+                translate=False,
             )
 
         character_count = sum(len(line.text) for line in page)
@@ -4888,8 +5177,25 @@ class DriftWithMeApp(
         color: int,
         preferred_styles: tuple[str, ...] = ("office_japanese", "office_japanese_button"),
         align: str = "left",
+        translate: bool = True,
     ) -> None:
+        if translate:
+            text = self.display_text(text)
         style_name = self.office_text_style(rect, preferred_styles)
+        if translate and getattr(self, "display_language", "ja") == "en" and text.isascii():
+            for smaller in ("office_english_small", "office_english_tiny"):
+                if (
+                    self.ui_renderer.text_width(text, style_name) <= rect.width
+                    and self.ui_renderer.visual_vertical_metrics(style_name)[1] <= rect.height
+                ):
+                    break
+                if (
+                    self.ui_renderer.text_width(text, smaller)
+                    < self.ui_renderer.text_width(text, style_name)
+                    or self.ui_renderer.visual_vertical_metrics(smaller)[1]
+                    < self.ui_renderer.visual_vertical_metrics(style_name)[1]
+                ):
+                    style_name = smaller
         fitted = self.ui_renderer.fit_text(text, max(1, int(rect.width)), style_name)
         text_width = self.ui_renderer.text_width(fitted, style_name)
         top_offset, visible_height = self.ui_renderer.visual_vertical_metrics(style_name)
@@ -4910,6 +5216,7 @@ class DriftWithMeApp(
         preferred_styles: tuple[str, ...] = ("office_japanese", "office_japanese_button"),
         align: str = "left",
     ) -> None:
+        segments = tuple((self.display_text(t), c) for t, c in segments)
         style_name = self.office_text_style(rect, preferred_styles)
         total_width = sum(
             self.ui_renderer.text_width(text, style_name) for text, _color in segments
@@ -4934,9 +5241,36 @@ class DriftWithMeApp(
         color: int,
         text_color: int = 0,
         horizontal_padding: float = 4,
+        translate: bool = True,
     ) -> None:
         self.pyxel.rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height), color)
         self.pyxel.rectb(int(rect.x), int(rect.y), int(rect.width), int(rect.height), 7)
+        if translate and getattr(self, "display_language", "ja") == "en":
+            label = self.display_text(label)
+            inner = Rect(
+                rect.x + horizontal_padding,
+                rect.y,
+                max(1.0, rect.width - horizontal_padding * 2),
+                rect.height,
+            )
+            # A short Latin label (or two readable lines) before any ellipsis.
+            for style in ("office_japanese_button", "office_english_small", "office_english_tiny"):
+                lines = self.wrap_english_display(label, int(inner.width), style)
+                _, height = self.ui_renderer.visual_vertical_metrics(style)
+                if len(lines) * height <= inner.height and all(
+                    self.ui_renderer.text_width(line, style) <= inner.width for line in lines
+                ):
+                    y = inner.y + (inner.height - len(lines) * height) / 2
+                    for i, line in enumerate(lines):
+                        self.draw_office_text_in_rect(
+                            Rect(inner.x, y + i * height, inner.width, height),
+                            line,
+                            text_color,
+                            preferred_styles=(style,),
+                            align="center",
+                            translate=False,
+                        )
+                    return
         self.draw_office_text_in_rect(
             Rect(
                 rect.x + horizontal_padding,
@@ -4948,6 +5282,7 @@ class DriftWithMeApp(
             text_color,
             preferred_styles=("office_japanese_button", "office_japanese"),
             align="center",
+            translate=translate,
         )
 
     def draw_office_wrapped_lines(
@@ -4957,7 +5292,10 @@ class DriftWithMeApp(
         color: int,
         align: str = "left",
         hanging_indent: bool = False,
+        translate: bool = True,
     ) -> None:
+        if translate:
+            lines = tuple(self.display_text(line) for line in lines)
         style_name = self.office_text_style(rect)
         wrapped = tuple(
             wrapped_line
@@ -4995,6 +5333,7 @@ class DriftWithMeApp(
                 color,
                 preferred_styles=(style_name,),
                 align=align,
+                translate=False,
             )
 
     def office_current_visitor_identity(self, case):
@@ -5263,14 +5602,25 @@ class DriftWithMeApp(
         )
         if self.debug_enabled:
             self.draw_water_study_debug_overlay(profile)
+        if self.water_settings_visible():
+            self.draw_pause()
+            return
+        self.draw_button(
+            self.water_study_settings_rect(),
+            self.ui("ui.settings"),
+            5,
+            text_color=7,
+            style_name="label",
+        )
         self.draw_button(
             self.water_study_close_rect(),
-            "CLOSE",
+            "閉じる" if getattr(self, "display_language", "ja") == "ja" else "CLOSE",
             5,
             text_color=7,
             style_name="label",
             text_offset_y=-2,
         )
+        self.draw_language_buttons()
 
     def draw_water_study_jack(self, profile: WaterStudyProfile | None = None) -> bool:
         sprite_assets = getattr(self, "sprite_assets", None)
@@ -5896,18 +6246,42 @@ class DriftWithMeApp(
         pyxel.dither(1.0)
         self.draw_panel_frame(panel, fill=0, inner=5)
         title_rect = self.ui_rect("pause_title")
-        self.draw_ui_text_center(
-            int(title_rect.x + title_rect.width / 2),
-            int(title_rect.y),
-            self.ui("ui.pause"),
+        settings = self.water_settings_visible()
+        if self.water_reset_confirmation_visible():
+            self.draw_ui_text_in_rect(
+                title_rect,
+                self.ui("ui.reset_confirm"),
+                7,
+                "label",
+                align="center",
+            )
+            self.draw_button(
+                self.resume_button_rect(),
+                self.ui("ui.cancel"),
+                5,
+                text_color=7,
+                style_name="button",
+            )
+            self.draw_button(
+                self.pause_reset_button_rect(),
+                self.ui("ui.reset"),
+                8,
+                style_name="button",
+            )
+            self.draw_language_buttons()
+            return
+        self.draw_ui_text_in_rect(
+            title_rect,
+            self.ui("ui.settings" if settings else "ui.pause"),
             7,
             "title",
+            align="center",
         )
         culling_status = "ON" if self.model.culling_enabled else "OFF"
         status = f"{self.runtime.profile.name.upper()} CULL {culling_status}"
         self.draw_button(
             self.resume_button_rect(),
-            self.ui("ui.resume"),
+            self.ui("ui.back" if settings else "ui.resume"),
             10,
             text_color=0,
             style_name="button",
@@ -5928,13 +6302,14 @@ class DriftWithMeApp(
             text_color=13 if self.debug_enabled else 7,
             style_name="button",
         )
-        self.draw_ui_text_center(
-            int(panel.x + panel.width / 2),
-            int(panel.y + panel.height - 16),
+        self.draw_ui_text_in_rect(
+            Rect(panel.x + 4, panel.y + panel.height - 17, panel.width - 8, 15),
             status,
             13,
             "auxiliary",
+            align="center",
         )
+        self.draw_language_buttons()
 
     def draw_hud(self) -> None:
         pyxel = self.pyxel
@@ -6298,11 +6673,12 @@ class DriftWithMeApp(
         meter_w = max(24, int(rect.x + rect.width - meter_x - 8))
         label_w = max(12, meter_x - label_x - 5)
         title = self.interaction_title(interaction)
-        style_name = self.ui_text_style_name(title, "button")
-        label = self.fit_ui_text_to_width(title, label_w, style_name)
-        text_h = self.ui_renderer.text_height(style_name)
-        text_y = int(rect.y + rect.height / 2 - text_h / 2 + 3)
-        self.draw_ui_text(self.pyxel, label_x, text_y, label, 7, style_name)
+        self.draw_ui_text_in_rect(
+            Rect(label_x, rect.y + 2, label_w, rect.height - 4),
+            title,
+            7,
+            "button",
+        )
         self.draw_meter(
             meter_x,
             int(rect.y + rect.height / 2 - 3),
@@ -6513,9 +6889,8 @@ class DriftWithMeApp(
         pyxel = self.pyxel
         pyxel.rect(int(rect.x), int(rect.y), int(rect.width), int(rect.height), color)
         pyxel.rectb(int(rect.x), int(rect.y), int(rect.width), int(rect.height), 7)
-        text = self.fit_ui_text_to_width(label, int(rect.width) - 8, style_name)
-        text_rect = Rect(rect.x, rect.y + text_offset_y, rect.width, rect.height)
-        self.draw_ui_text_in_rect(text_rect, text, text_color, style_name, align="center")
+        text_rect = Rect(rect.x + 4, rect.y + 2 + text_offset_y, rect.width - 8, rect.height - 4)
+        self.draw_ui_text_in_rect(text_rect, label, text_color, style_name, align="center")
 
     def draw_panel_frame(self, rect: Rect, fill: int, inner: int | None = None) -> None:
         pyxel = self.pyxel
@@ -6568,10 +6943,9 @@ class DriftWithMeApp(
             return
         self.draw_button_icon(token, rect, text_color)
         label_rect = self.action_button_label_rect(rect)
-        label = self.fit_ui_text_to_width(self.ui_token(token), int(label_rect.width), "button")
         self.draw_ui_text_in_rect(
             label_rect,
-            label,
+            self.ui_token(token),
             text_color,
             "button",
             align="center",
@@ -6587,11 +6961,13 @@ class DriftWithMeApp(
         label_x = icon_x + icon_size + gap
         label_w = max(8, int(rect.x + rect.width - label_x - 4))
         label_text = self.ui_token(token)
-        style_name = self.ui_text_style_name(label_text, "button")
-        label = self.fit_ui_text_to_width(label_text, label_w, style_name)
-        text_h = self.ui_renderer.text_height(style_name)
-        text_y = int(rect.y + rect.height / 2 - text_h / 2 + 3)
-        self.draw_ui_text(self.pyxel, label_x, text_y, label, color, style_name)
+        self.draw_ui_text_in_rect(
+            Rect(label_x, rect.y + 2, label_w, rect.height - 4),
+            label_text,
+            color,
+            "button",
+            align="center",
+        )
 
     def action_button_label_rect(self, rect: Rect) -> Rect:
         if rect.height <= 30:
@@ -6678,6 +7054,7 @@ class DriftWithMeApp(
                 self.pyxel.circb(cx + 6, cy, 5, 7)
 
     def draw_text_right(self, right_x: int, y: int, text: str, color: int, style_name: str) -> None:
+        text = self.display_text(text)
         style_name = self.ui_text_style_name(text, style_name)
         self.draw_ui_text(
             self.pyxel,
@@ -6696,22 +7073,32 @@ class DriftWithMeApp(
         style_name: str,
         align: str = "left",
     ) -> None:
+        text = self.display_text(text)
         style_name = self.ui_text_style_name(text, style_name)
-        text_width = self.ui_renderer.text_width(text, style_name)
-        text_height = self.ui_renderer.text_height(style_name)
+        for smaller in ("office_english_small", "office_english_tiny"):
+            visual_height = self.ui_renderer.visual_vertical_metrics(style_name)[1]
+            if (
+                self.ui_renderer.text_width(text, style_name) <= rect.width
+                and visual_height <= rect.height
+            ):
+                break
+            if (
+                self.ui_renderer.text_width(text, smaller)
+                < self.ui_renderer.text_width(text, style_name)
+                or self.ui_renderer.visual_vertical_metrics(smaller)[1] < visual_height
+            ):
+                style_name = smaller
+        fitted = self.ui_renderer.fit_text(text, max(1, int(rect.width)), style_name)
+        width = self.ui_renderer.text_width(fitted, style_name)
+        top, height = self.ui_renderer.visual_vertical_metrics(style_name)
         if align == "right":
-            x = int(rect.x + rect.width - text_width)
+            x = round(rect.x + rect.width - width)
         elif align == "center":
-            x = int(rect.x + rect.width / 2 - text_width / 2)
+            x = round(rect.x + (rect.width - width) / 2)
         else:
-            x = int(rect.x)
-        y_float = rect.y + max(0.0, (rect.height - text_height) / 2.0)
-        y_float += self.ui_text_vertical_offset(style_name)
-        max_y = rect.y + rect.height - text_height
-        if max_y >= rect.y:
-            y_float = min(max(y_float, rect.y), max_y)
-        y = int(y_float)
-        self.draw_ui_text(self.pyxel, x, y, text, color, style_name)
+            x = round(rect.x)
+        y = round(rect.y + max(0.0, (rect.height - height) / 2) - top)
+        self.ui_renderer.draw(self.pyxel, x, y, fitted, color, style_name)
 
     def ui_text_vertical_offset(self, style_name: str) -> int:
         if style_name == "button":
@@ -6809,13 +7196,12 @@ class DriftWithMeApp(
     def draw_location_label(self) -> None:
         rect = self.location_rect()
         self.draw_panel_frame(rect, fill=1, inner=None)
-        text = self.fit_ui_text_to_width(self.ui("hud.location"), int(rect.width) - 8, "auxiliary")
-        self.draw_ui_text_center(
-            int(rect.x + rect.width / 2),
-            int(rect.y + 3),
-            text,
+        self.draw_ui_text_in_rect(
+            Rect(rect.x + 4, rect.y + 1, rect.width - 8, rect.height - 2),
+            self.ui("hud.location"),
             7,
             "auxiliary",
+            align="center",
         )
 
     def draw_tooltip(self) -> None:
@@ -6824,27 +7210,11 @@ class DriftWithMeApp(
             return
         rect = self.tooltip_rect(two_lines=False)
         self.draw_panel_frame(rect, fill=0, inner=5)
-        style_name = self.ui_text_style_name(text, "tooltip")
-        fitted = self.fit_ui_text_to_width(text, int(rect.width) - 16, style_name)
-        if rect.height <= 24:
-            text_w = self.ui_renderer.text_width(fitted, style_name)
-            text_h = self.ui_renderer.text_height(style_name)
-            x = int(rect.x + rect.width / 2 - text_w / 2)
-            y = int(rect.y + rect.height / 2 - text_h / 2 + 3)
-            self.draw_ui_text(
-                self.pyxel,
-                x,
-                y,
-                fitted,
-                8 if self.last_denied_reason else 7,
-                style_name,
-            )
-            return
         self.draw_ui_text_in_rect(
-            Rect(rect.x + 8, rect.y + 4, rect.width - 16, rect.height - 8),
-            fitted,
+            Rect(rect.x + 8, rect.y + 2, rect.width - 16, rect.height - 4),
+            text,
             8 if self.last_denied_reason else 7,
-            style_name,
+            "tooltip",
             align="center",
         )
 
@@ -6885,7 +7255,13 @@ class DriftWithMeApp(
     def wrap_ui_lines(self, lines: tuple[str, ...], max_width: int, style_name: str) -> list[str]:
         wrapped: list[str] = []
         for line in lines:
+            line = self.display_text(line)
             line_style = self.ui_text_style_name(line, style_name)
+            if getattr(self, "display_language", "ja") == "en" and not self.ui_text_has_japanese(
+                line
+            ):
+                wrapped.extend(self.wrap_english_display(line, max_width, line_style))
+                continue
             current = ""
             for char in line:
                 candidate = current + char
@@ -6936,9 +7312,15 @@ class DriftWithMeApp(
     def ui_renderer(self) -> UITextRenderer:
         renderer = getattr(self, "ui_text", None)
         if renderer is None:
-            renderer = load_ui_text_renderer(self.pyxel, self.runtime)
+            renderer = load_ui_text_renderer(
+                self.pyxel, self.runtime, getattr(self, "display_language", None)
+            )
             self.ui_text = renderer
         return renderer
+
+    def display_text(self, source: str) -> str:
+        translator = getattr(getattr(self.ui_renderer, "resources", None), "display", None)
+        return translator(source) if translator is not None else source
 
     def ui(self, key: str) -> str:
         return self.ui_renderer.resources.text(key)
@@ -6963,16 +7345,19 @@ class DriftWithMeApp(
         return self.ui_renderer.resources.reason(reason)
 
     def draw_ui_text(self, pyxel, x: int, y: int, text: str, color: int, style_name: str) -> None:
+        text = self.display_text(text)
         style_name = self.ui_text_style_name(text, style_name)
         y = self.ui_text_language_y(y, text)
         self.ui_renderer.draw(pyxel, x, y, text, color, style_name)
 
     def draw_ui_text_center(self, x: int, y: int, text: str, color: int, style_name: str) -> None:
+        text = self.display_text(text)
         style_name = self.ui_text_style_name(text, style_name)
         y = self.ui_text_language_y(y, text)
         self.ui_renderer.draw_centered(self.pyxel, x, y, text, color, style_name)
 
     def fit_ui_text_to_width(self, text: str, max_width: int, style_name: str) -> str:
+        text = self.display_text(text)
         style_name = self.ui_text_style_name(text, style_name)
         return self.ui_renderer.fit_text(text, max_width, style_name)
 

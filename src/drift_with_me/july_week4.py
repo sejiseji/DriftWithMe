@@ -451,7 +451,8 @@ class JulyWeek4Mixin:
             lines = tuple(
                 OfficeDialogueLine(line.text, False, line.indent_px, speaker=speaker)
                 for line in self.wrap_office_hanging_text(
-                    f"{speaker}: {text}", int(self.office_dialogue_content_rect().width)
+                    f"{self.display_text(speaker)}: {self.display_text(text)}",
+                    int(self.office_dialogue_content_rect().width),
                 )
             )
             assert len(lines) <= OFFICE_DIALOGUE_LINES_PER_PAGE

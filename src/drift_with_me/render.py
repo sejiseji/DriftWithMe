@@ -304,6 +304,10 @@ class Renderer:
     def __init__(self, pyxel_module, sprite_assets: SpriteAssetLibrary | None = None) -> None:
         self.pyxel = pyxel_module
         self.sprite_assets = sprite_assets or SpriteAssetLibrary.empty()
+        from drift_with_me.map_acceleration import _mode
+
+        self._quad_cache_enabled = _mode() != "off"
+        self._quad_cache = None
         self._ground_source_pixels: dict[
             tuple[str, str, int], tuple[tuple[int, int, str], ...]
         ] = {}
@@ -1296,6 +1300,25 @@ class Renderer:
             if clipped[0] < clipped[2] and clipped[1] < clipped[3]:
                 self.draw_ground_rect(camera, clipped, cell.color)
 
+    @staticmethod
+    @lru_cache(maxsize=1)
+    def _grass_transition_reference():
+        from drift_with_me.config import load_data_json
+
+        try:
+            data = load_data_json("grass_transition_reference.json")
+            if data["schema"] != 1:
+                return ()
+            return tuple(
+                (
+                    record["signature"],
+                    tuple(GrasslandTransitionCell(*cell) for cell in record["cells"]),
+                )
+                for record in data["records"]
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            return ()
+
     def grassland_transition_cells(
         self,
         area_rect: tuple[float, float, float, float],
@@ -1321,6 +1344,21 @@ class Renderer:
         cached = self._grassland_transition_cell_cache.get(key)
         if cached is not None:
             return cached
+        if getattr(self, "_allow_static_grass_transition", True):
+            signature = [
+                list(area_rect),
+                area,
+                config,
+                color,
+                soft_color,
+                transition_world,
+                tile_world,
+                phase,
+            ]
+            for reference_signature, reference_cells in self._grass_transition_reference():
+                if signature == reference_signature:
+                    self._grassland_transition_cell_cache[key] = reference_cells
+                    return reference_cells
 
         x0, z0, x1, z1 = area_rect
         min_cell_x = math.floor(x0 / tile_world)
@@ -2679,18 +2717,44 @@ class Renderer:
     def point_in_projected_quad(
         self, x: float, y: float, corners: tuple[ProjectedPoint | None, ...]
     ) -> bool:
-        projected = [point for point in corners if point is not None]
-        if len(projected) != 4:
-            return False
-        signs: list[float] = []
-        for index, point in enumerate(projected):
-            next_point = projected[(index + 1) % len(projected)]
-            cross = (next_point.x - point.x) * (y - point.y) - (next_point.y - point.y) * (
-                x - point.x
+        if not getattr(self, "_quad_cache_enabled", True):
+            projected = [point for point in corners if point is not None]
+            if len(projected) != 4:
+                return False
+            signs = []
+            for index, point in enumerate(projected):
+                next_point = projected[(index + 1) % len(projected)]
+                cross = (next_point.x - point.x) * (y - point.y) - (next_point.y - point.y) * (
+                    x - point.x
+                )
+                if abs(cross) > 1e-6:
+                    signs.append(cross)
+            return (
+                not signs
+                or all(value >= 0 for value in signs)
+                or all(value <= 0 for value in signs)
             )
-            if abs(cross) > 1e-6:
-                signs.append(cross)
-        return not signs or all(value >= 0 for value in signs) or all(value <= 0 for value in signs)
+
+        cached = getattr(self, "_quad_cache", None)
+        if cached is None or cached[0] is not corners:
+            points = tuple(point for point in corners if point is not None)
+            if len(points) != 4:
+                return False
+            edges = tuple(
+                (point.x, point.y, next_point.x - point.x, next_point.y - point.y)
+                for point, next_point in zip(points, points[1:] + points[:1], strict=True)
+            )
+            cached = self._quad_cache = (corners, edges)
+        positive = negative = False
+        for px, py, dx, dy in cached[1]:
+            cross = dx * (y - py) - dy * (x - px)
+            if cross > 1e-6:
+                positive = True
+            elif cross < -1e-6:
+                negative = True
+            if positive and negative:
+                return False
+        return True
 
     def clamped_palette_color(self, value: object) -> int:
         try:
@@ -3897,6 +3961,12 @@ class Renderer:
         step_z: float,
         sample_step: int,
     ) -> Iterator[tuple[int, int, int, int, str]]:
+        from drift_with_me.map_acceleration import ground_pixels
+
+        accelerated = ground_pixels(camera, pixels, origin_x, origin_z, step_x, step_z, sample_step)
+        if accelerated is not None:
+            yield from accelerated
+            return
         for col, row, char in pixels:
             if col % sample_step != 0 or row % sample_step != 0:
                 continue
@@ -5770,9 +5840,40 @@ class Renderer:
         return True
 
     @staticmethod
+    @lru_cache(maxsize=1)
+    def _atmosphere_reference_thresholds() -> bytes:
+        from hashlib import sha256
+        from importlib import resources
+
+        try:
+            table = (
+                resources.files("drift_with_me")
+                .joinpath("assets", "atmosphere_thresholds.bin")
+                .read_bytes()
+            )
+        except OSError:
+            return b""
+        if (
+            len(table) != 256 * 256
+            or sha256(table).hexdigest()
+            != "0d7c4529438a4c3032c15353e9f1dbaef2f5f008ac5ddf02bea7c7554c77bbf1"
+        ):
+            return b""
+        return table
+
+    @staticmethod
     @lru_cache(maxsize=24)
     def _atmosphere_fog_offsets(width: int, height: int, cells: int) -> tuple[int, ...]:
-        # Visit only pixels affected by this fog level; share masks across frames.
+        # Same deterministic threshold per local pixel; bake the static table once.
+        # The fallback preserves arbitrary sizes and absent/corrupt assets.
+        table = Renderer._atmosphere_reference_thresholds()
+        if table and 0 < width <= 256 and 0 < height <= 256:
+            return tuple(
+                y * width + x
+                for y in range(height)
+                for x, threshold in enumerate(table[y * 256 : y * 256 + width])
+                if threshold < cells
+            )
         return tuple(
             y * width + x
             for y in range(height)

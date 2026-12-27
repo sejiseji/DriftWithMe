@@ -1,118 +1,88 @@
 # DriftWithMe
 
-DriftWithMe is a Pyxel prototype project for the Jack World P0 slice. The
-current build implements JWP000-JWP012C: a 1024 x 1024 square world, baked
-pyxres Jack sprites with 8-way direction selection, a baked Fuse buddy
-sprite with 8-way neutral direction selection, baked normal and abnormal
-urchin sprites, side-facing behind-Jack repositioning, and primitive fallback,
-fixed-step movement, obstacle sliding, pointer ownership for drag-vs-hold, a
-start screen, five explicit SE preview hooks,
-basic depth-sorted world drawing, camera demos for overview/focus/pan, slow
-normal urchins, water barrier repel, contact knockback, and water/energy
-refill interactions with focus zoom and actor spin-jumps. The action button now
-fires a bubble at an abnormal urchin and, after capture, uses buddy energy for
-manual discharge. Short investigation
-chips now freeze the world, record read object IDs, and feed a separate
-effect layer for small particles, actor marks, focus cues, and grass reactions.
-Static rendering now uses visual chunk candidates, one-per-chunk deterministic
-ground details, and active enemy hysteresis/pinning without changing model
-results for the covered input comparisons. Jack art is loaded from
-`src/drift_with_me/assets/jack_sprite.pyxres` with a runtime metadata JSON while
-the game-specific anchor, world size, and direction mapping stay outside the image resource.
+**English** | [日本語](README.ja.md)
 
-The prototype specification pack is stored in `docs/prototype_spec/`. The game
-loads the copied JSON data from `src/drift_with_me/data/`; tests compare both
-locations so the runnable data and the documented spec do not drift silently.
+A pixel-art adventure designed for landscape play on a smartphone. Walk through a quiet, overgrown world with Jack and Fuse, meet the residents, work through cases at the office, and investigate the field. The story spans twelve weeks, with an ending and a collection room.
 
-## Requirements
+[Play in your browser](https://sejiseji.github.io/DriftWithMe/)
 
-- Python 3.11 or newer
-- Pyxel
+The hosted version follows the most recent publication and may differ from the development branch.
 
-## Setup
+![Field controls in English](docs/readme/field-en.png)
+
+## How to play on a phone
+
+Open the game in your browser, turn the phone sideways, and tap to start. Choose **日本語** or **English** on the start screen, then select New Game or Continue. The game is designed to be playable without a keyboard.
+
+| Touch control | What it does |
+|---|---|
+| Drag the ground | Walk in the direction of the drag. |
+| Double-tap the ground | Walk automatically to a reachable destination. Manual movement cancels the route. |
+| CHECK / REFILL / CHARGE (bottom left of the two action buttons) | Inspect or talk near a target, refill Jack's water, or charge Fuse. The label changes with context. |
+| ACTION / GUARD / BUBBLE / ZAP / Focus (bottom right) | The available action changes with the opponent and combat phase. Hold GUARD to repel nearby threats; capture and deal with abnormal creatures as instructed by the game. |
+| Return (left side, when available) | Return to the office during field work. |
+| Speaker icon (upper right) | Toggle game audio. |
+| **Ⅱ** (upper right) | Pause. In ordinary exploration, this opens the animated water screen. |
+| NEXT / DONE and dialogue choices | Advance dialogue, select questions and answers, or close a panel. |
+
+### Language and pause
+
+Tap **Ⅱ** during exploration. On the animated water pause screen, tap **日本語** or **English** at the top left. Use **Close** at the top right to return to the game. Language selection does not reset your progress.
+
+Tap **Settings** on the pause screen to turn audio on/off or access the reset and debug controls. Tap **Back** to return to the water screen. Reset requires confirmation and the reset/debug controls are intended for development or troubleshooting. The game may open the existing settings pause directly when the water screen is unavailable (for example, during combat).
+
+![Language controls on the water pause screen](docs/readme/water-pause-en.png)
+
+![Touch settings controls](docs/readme/settings-en.png)
+
+### Optional keyboard controls (PC)
+
+| Key | Action |
+|---|---|
+| Arrows / WASD | Move |
+| E | Interact |
+| Space / hold X in GUARD mode | Water barrier |
+| X | Context-dependent action |
+| Enter / Z | Advance or confirm when available |
+| M | Open/close the animated water pause where available |
+| Esc | Open the settings pause; Esc or Enter resumes from that menu |
+
+A keyboard is not required for the normal mobile controls.
+
+## Save data
+
+Progress is saved on the device/browser. Continue resumes from the saved office checkpoint rather than an unfinished battle. The language preference is stored separately, so switching languages does not alter the story. Clearing browser site data may remove both.
+
+The game uses Japanese and English display text, including dialogue and menus. Some artwork, internal identifiers and developer diagnostics are not translated.
+
+## Development
+
+Requires Python 3.11+ and Pyxel 2.9.9.
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
-```
-
-## Run
-
-```sh
 python main.py
 ```
 
-or, after editable install:
+On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1` instead, or run the virtual environment's Python directly.
 
-```sh
-drift-with-me
-```
-
-## Controls
-
-- Arrow keys / WASD: move in screen direction
-- Mouse or touch drag on the world: move
-- Space, stationary pointer hold, or GUARD button near a normal urchin: water barrier; consumes water and stops Jack
-- E or CHECK/REFILL/CHARGE button: interact with nearby stations or markers
-- X or ACTION/BUBBLE/GUARD/ZAP button: guard near normal urchins, fire bubble at abnormal urchins, then manually discharge a captured abnormal urchin
-- Enter or DONE while an interaction chip is open: complete and close the chip
-- M: sound on/off
-- F1: debug HUD
-- ESC: pause
-- While paused: tap RESUME, RESET, RES MAX, ZERO RES, CULL, or DEBUG
-- R/F/Z/C/D while paused: reset, resource max, resource zero, culling toggle, debug HUD
-- Q while paused: quit desktop app
-
-Debug-only camera checks:
-
-- F: focus nearest inspectable object, then return
-- P: play the pan_demo camera sequence
-- Walk into the north overview zone around X/Z 640-896 to trigger AreaCamera
-
-The action button only targets abnormal urchins. Normal urchins are handled by
-avoidance, contact knockback, and water barrier repel.
-
-## Web Build
+Web build and local server:
 
 ```sh
 python scripts/build_web.py
 python -m http.server 8000
 ```
 
-Then open `http://127.0.0.1:8000/`. The generated host uses Pyxel
-`2.9.9`, disables Pyxel's virtual gamepad, preserves the landscape aspect ratio,
-and includes a portrait orientation overlay. iPhone Safari behavior still needs
-real-device confirmation for each new wave.
+Open http://127.0.0.1:8000/. The web host keeps the landscape aspect ratio and displays an orientation prompt in portrait mode. Map visibility and ground projection use optional Rust/WebAssembly acceleration with a Python fallback.
 
-GitHub Pages entry point:
-
-```text
-https://sejiseji.github.io/DriftWithMe/
-```
-
-## Validate
+Validation:
 
 ```sh
 python scripts/check_all.py
 ```
 
-This runs the specification data validator, pytest, ruff, compileall, web build,
-and `git diff --check`.
+[Specification](docs/prototype_spec/) · [Localization notes (Japanese)](docs/LOCALIZATION.ja.md) · [Font licenses](docs/licenses/) · [Release checklist](docs/RELEASE_CHECKLIST.ja.md)
 
-## Culling Measurement
-
-```sh
-python scripts/measure_culling.py --iterations 600
-```
-
-This records Python-side static visibility and draw-command preparation only.
-The latest local JWP007 numbers are in `docs/jwp007_culling_measurement.md`.
-
-## Map scope
-
-The HUD minimap is removed, and further map-area expansion is out of scope. Existing world bounds, path finding and locations are preserved; see [map scope policy](docs/map_scope_policy.md).
-
-## July week2 field preview
-
-Open `?debug=weeks`, choose July week2, then talk to Fuji for the flowerbed field fragment. The counter day, creature investigation, return-to-office and normal week transition are not yet authored; this preview does not complete the whole week. See [the fragment scope](docs/july_week2_field_fragment.md).
+The development branch has been tested in a cloud desktop/browser environment. Physical iPhone Safari performance and touch behavior remain a release-check item.

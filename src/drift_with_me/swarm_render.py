@@ -73,7 +73,10 @@ class SwarmScene:
         if library.errors or library.get("electric_nudibranch_normal") is None:
             raise RuntimeError(f"Missing production nudibranch sprites: {library.errors}")
         self.library = library
-        self.column_assets = load_column_assets(renderer.pyxel)
+        assets = getattr(renderer, "_swarm_column_assets", None)
+        if assets is None:
+            assets = renderer._swarm_column_assets = load_column_assets(renderer.pyxel)
+        self.column_assets = assets
         self.fuji = renderer.configured_sprite_asset(model, "jun_w4_fuji_asset")
         self.anchor = camera.project(Vec3(model.player.x, 0, model.player.z))
         if self.anchor is None:
@@ -248,7 +251,13 @@ class SwarmScene:
         bounds = renderer.object_screen_bounds(obj, self.camera)
         if bounds is None:
             return 1.0
-        farthest = max(self.camera.project(Vec3(x, 0, z)).depth for x, z in self.starts)
+        # Starts are fixed for this battle. All commands share the current camera.
+        if getattr(self, "_opacity_camera", None) != self.camera:
+            self._opacity_farthest = max(
+                self.camera.project(Vec3(x, 0, z)).depth for x, z in self.starts
+            )
+            self._opacity_camera = self.camera
+        farthest = self._opacity_farthest
         x0, x1 = (
             self.anchor.x - self.camera.viewport_width * 0.28,
             self.anchor.x + self.camera.viewport_width * 0.28,
@@ -379,6 +388,7 @@ class SwarmScene:
     def draw_retreat_caption(app, message):
         # Use only the existing pre-fade pause, above the actors and below the HUD.
         screen_w = app.runtime.screen_width
+        message = getattr(app, "display_text", lambda value: value)(message)
         style = app.ui_text_style_name(message, "tooltip")
         lines = app.wrap_ui_lines((message,), screen_w - 32, style)
         height = app.ui_renderer.text_height(style) + 2

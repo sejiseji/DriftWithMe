@@ -239,7 +239,10 @@ def _speech(pyxel, box, text: str, font, speaker_x: float) -> None:
     draw_speech_panel(pyxel, box.x, box.y, box.width, _SPEECH_BOX_HEIGHT, 15)
     tail = max(box.x + 4, min(box.max_x - 4, round(speaker_x)))
     pyxel.line(tail, box.y + _SPEECH_BOX_HEIGHT - 2, tail - 2, box.max_y - 1, 15)
-    pyxel.text(box.x + _SPEECH_PAD_X, box.y + _SPEECH_TEXT_Y, text, 1, font)
+    if font is None:
+        pyxel.text(box.x + _SPEECH_PAD_X, box.y + _SPEECH_TEXT_Y + 2, text, 1)
+    else:
+        pyxel.text(box.x + _SPEECH_PAD_X, box.y + _SPEECH_TEXT_Y, text, 1, font)
 
 
 def beat_lean(phase: float | None, index: int) -> float:
@@ -449,6 +452,10 @@ def draw_commands(renderer, model, camera, excluded) -> list[DrawCommand]:
     )
     if font is not None:
         for slot, line in enumerate(remark.started_lines()):
+            source = line
+            line = getattr(renderer, "display_text", lambda value: value)(line)
+            latin = line != source and line.isascii()
+            width = len(line) * 4 if latin else font.text_width(line)
             speaker = pinned.get(slot)
             preferred = remark.voices[slot % len(remark.voices)]
             remaining = sorted(
@@ -464,7 +471,7 @@ def draw_commands(renderer, model, camera, excluded) -> list[DrawCommand]:
                     continue
                 if speaker is None and index in pinned.values():
                     continue
-                box = _speech_rect(point, zoom, font.text_width(line), viewport.width)
+                box = _speech_rect(point, zoom, width, viewport.width)
                 margin = 3 if speaker is None else 0
                 foreground = index >= len(_SIDE_CAST)
                 if not (
@@ -490,7 +497,9 @@ def draw_commands(renderer, model, camera, excluded) -> list[DrawCommand]:
                         depth=0.0,
                         layer_bias=0,
                         stable_id=f"forest_speech:{index}",
-                        draw=partial(_speech, renderer.pyxel, box, line, font, point.x),
+                        draw=partial(
+                            _speech, renderer.pyxel, box, line, None if latin else font, point.x
+                        ),
                         atmosphere_strength=0.0,
                     )
                 )

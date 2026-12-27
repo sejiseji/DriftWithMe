@@ -970,6 +970,10 @@ class RingPuzzlePreviewMixin:
         if original is None:
             original = p.colors.to_list()
             self.ring_grid_original_palette = original
+            # Cloud/grass effects may already reserve most of the 256 palette slots.
+            # This modal is exclusive: temporarily reuse only high slots, restore
+            # the exact complete original palette on every exit.
+            self.ring_grid_palette_base = min(len(original), 256 - 96)
             ramp = []
             for i in range(64):
                 amount = i / 63
@@ -983,7 +987,8 @@ class RingPuzzlePreviewMixin:
                 ((5 + i) << 16) | (round(25 + 103 * i / 31) << 8) | round(15 + 64 * i / 31)
                 for i in range(32)
             ]
-            p.colors.from_list(original + ramp + lights)
+            p.colors.from_list(original[: self.ring_grid_palette_base] + ramp + lights)
+        color_base = getattr(self, "ring_grid_palette_base", min(len(original), 256 - 96))
         profile = (self.runtime.screen_width, self.runtime.screen_height)
         if getattr(self, "ring_grid_profile", None) != profile:
             segments = []
@@ -1011,8 +1016,8 @@ class RingPuzzlePreviewMixin:
             self.ring_grid_profile = profile
         seconds = float(getattr(self, "presentation_time", 0.0))
         for x1, y1, x2, y2, x, y in self.ring_grid_segments:
-            p.line(x1, y1, x2, y2, len(original) + ring_grid_level(x, y, seconds))
-        self.draw_ring_grid_lights(seconds, len(original) + 64)
+            p.line(x1, y1, x2, y2, color_base + ring_grid_level(x, y, seconds))
+        self.draw_ring_grid_lights(seconds, color_base + 64)
 
     def draw_ring_grid_lights(self, seconds, color_base):
         # Three analytic dots only. Draw before every foreground object; never spawn particles.
@@ -1039,6 +1044,7 @@ class RingPuzzlePreviewMixin:
         if original is not None:
             self.pyxel.colors.from_list(original)
             self.ring_grid_original_palette = None
+            self.ring_grid_palette_base = None
 
     def update_ring_intro(self, now):
         if getattr(self, "ring_intro_done", True) or self.ring_preview.mode != "linked":
@@ -1071,6 +1077,7 @@ class RingPuzzlePreviewMixin:
         area = self.office_rect(387, 80, 114, 40)
         width = max(1, int(area.width))
         cache = getattr(self, "ring_intro_text_cache", {})
+        lines = tuple(self.display_text(line) for line in lines)
         key = (width, lines)
         if key not in cache:
             font = self.ui_renderer.styles["office_japanese"].font

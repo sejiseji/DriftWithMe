@@ -102,7 +102,7 @@
         "turns": [
           {
             "turn_id": "mina_close_01",
-            "jack": "申請の用紙も記載内容に問題ありませんので、発行しますね。",
+            "jack": "申請書の記載内容も問題ありませんので、発行しますね。",
             "reply": "お願いします。",
             "document_action": {
               "document_id": "certificate_request",

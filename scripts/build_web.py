@@ -626,9 +626,9 @@ def manifest_text(start_url: str) -> str:
     return (
         json.dumps(
             {
-                "name": "DriftWithMe P0",
+                "name": "DriftWithMe",
                 "short_name": "DriftWithMe",
-                "description": "DriftWithMe Jack World P0 Pyxel prototype.",
+                "description": "A landscape pixel-art adventure with Jack and Fuse.",
                 "start_url": start_url,
                 "scope": "./",
                 "display": "fullscreen",
@@ -648,6 +648,39 @@ def write_host_assets(output_dir: Path, web_manifest: str) -> None:
     (output_dir / "host.css").write_text(HOST_CSS, encoding="utf-8")
     (output_dir / "host.js").write_text(HOST_JS, encoding="utf-8")
     (output_dir / "manifest.webmanifest").write_text(web_manifest, encoding="utf-8")
+
+
+def acceleration_script(root: Path) -> str:
+    """Embed small standalone WASM modules; Python fallback if unavailable."""
+    folder = root / "scripts" / "acceleration"
+    if not all(
+        (folder / name).is_file()
+        for name in (
+            "bridge.js",
+            "ground_bridge.js",
+            "map_cull.wasm",
+            "ground_project.wasm",
+        )
+    ):
+        return ""
+    map_b64 = base64.b64encode((folder / "map_cull.wasm").read_bytes()).decode("ascii")
+    ground_b64 = base64.b64encode((folder / "ground_project.wasm").read_bytes()).decode("ascii")
+    bridge = (folder / "bridge.js").read_text(encoding="utf-8")
+    ground_bridge = (folder / "ground_bridge.js").read_text(encoding="utf-8")
+    return (
+        "<script>\n" + bridge + "\n" + ground_bridge + "\n"
+        "globalThis.__driftAccelMode = new URLSearchParams(location.search)"
+        ".get('accel') || 'auto';\n"
+        "try {\n"
+        "  const wasm = s => new WebAssembly.Instance(new WebAssembly.Module("
+        "Uint8Array.from(atob(s), c => c.charCodeAt(0)))).exports;\n"
+        "  if (__driftAccelMode === 'auto') { "
+        f"MapCullKernel.wasm=wasm('{map_b64}'); "
+        f"GroundProjectKernel.e=wasm('{ground_b64}'); }}\n"
+        "} catch (e) { console.warn('Acceleration fallback',e); "
+        "globalThis.__driftAccelMode='python'; }\n"
+        "</script>\n"
+    )
 
 
 def write_html(root: Path, pyxapp: Path, output: Path, web_manifest: str) -> None:
@@ -676,9 +709,11 @@ def write_html(root: Path, pyxapp: Path, output: Path, web_manifest: str) -> Non
         "</head>\n"
         "<body>\n"
         '<div id="orientation-message">'
-        "横向き推奨です。画面ロックを解除して端末を横にしてください。"
+        "画面ロックを解除して端末を横にしてください。<br>"
+        "Unlock screen rotation and turn your device sideways."
         "</div>\n"
         f"<script>window.__driftWithMeLogicalSize = {logical_size};</script>\n"
+        f"{acceleration_script(root)}"
         f'<script src="./host.js?v={js_version}"></script>\n'
         "<script>\n"
         f'if (window !== window.top) launchPyxel({{ command: "play", name: {pyxapp_name}, '

@@ -158,7 +158,19 @@ def parse_hex_rows(text: str, width: int, height: int, source_label: str) -> tup
     return rows
 
 
+_HEX_PIXEL_TABLE = bytes(
+    int(chr(c), 16) if chr(c) in "0123456789abcdefABCDEF" else 255 for c in range(256)
+)
+
+
 def hex_pixel_bytes(rows: tuple[str, ...]) -> bytes:
+    # Decoding is the same one-byte-per-pixel mapping, without a Python call per texel.
+    try:
+        pixels = "".join(rows).encode("ascii").translate(_HEX_PIXEL_TABLE)
+        if 255 not in pixels:
+            return pixels
+    except UnicodeEncodeError:
+        pass
     return bytes(int(char, 16) for row in rows for char in row)
 
 
@@ -656,6 +668,27 @@ def parse_sprite_definition(raw_asset: Any, path: str) -> SpriteDefinition:
 def build_pyxel_image(pyxel_module: Any, source: HexFrameSource) -> Any:
     image = pyxel_module.Image(source.width, source.height)
     image.set(0, 0, list(source.rows))
+    # Keep exact byte verification, but avoid the per-pixel Python→Pyxel round trip.
+    # The fallback supports test doubles and platforms without a contiguous buffer.
+    if hasattr(image, "data_ptr"):
+        try:
+            actual_pixels = bytes(image.data_ptr())
+        except (TypeError, ValueError, RuntimeError):
+            actual_pixels = b""
+        if len(actual_pixels) == source.width * source.height:
+            expected = source.pixels
+            if actual_pixels != expected:
+                index = next(
+                    i
+                    for i, (a, b) in enumerate(zip(actual_pixels, expected, strict=True))
+                    if a != b
+                )
+                raise HexAssetError(
+                    f"{source.path}: pixel mismatch at "
+                    f"({index % source.width},{index // source.width}); "
+                    f"expected {expected[index]}, got {actual_pixels[index]}"
+                )
+            return image
     for y, row in enumerate(source.rows):
         for x, char in enumerate(row):
             actual = image.pget(x, y)

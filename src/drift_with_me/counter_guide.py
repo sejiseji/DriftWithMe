@@ -158,7 +158,12 @@ def prepare(app, model, camera):
         return
     x, y, w, _ = sprite.rect
     center = round(x + w / 2)
-    width = app.ui_renderer.text_width(cue.text, "japanese") + 12
+    width = (
+        app.ui_renderer.text_width(
+            getattr(app, "display_text", lambda value: value)(cue.text), "japanese"
+        )
+        + 12
+    )
     height = app.ui_renderer.text_height("japanese") + 8
     if not cue.buddy:
         blocked = tuple(

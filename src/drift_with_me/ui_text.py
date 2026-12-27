@@ -7,6 +7,7 @@ from importlib import resources
 from typing import Any
 
 from drift_with_me.config import RuntimeConfig
+from drift_with_me.display_templates import translate_generated
 from drift_with_me.pixel_font import draw_pixel_text, pixel_text_size
 
 
@@ -26,6 +27,8 @@ class TextResources:
         self.locales = raw["locales"]
         self.display_token_mapping = raw.get("display_token_mapping", {})
         self.raw_text_mapping = raw.get("raw_text_mapping", {})
+        self.display_en: dict[str, str] = raw.get("display_en", {})
+        self.missing_display: set[str] = set()
 
     @classmethod
     def load(cls, locale: str) -> TextResources:
@@ -35,6 +38,11 @@ class TextResources:
             .read_text(encoding="utf-8")
         )
         raw = json.loads(data)
+        raw["display_en"] = json.loads(
+            resources.files("drift_with_me")
+            .joinpath("assets/i18n/display_en.json")
+            .read_text(encoding="utf-8")
+        )
         selected = locale if locale in raw["locales"] else raw["default_locale"]
         return cls(raw, selected)
 
@@ -42,6 +50,40 @@ class TextResources:
         values = self.locales.get(self.locale, {})
         fallback = self.locales.get("en", {})
         return str(values.get(key, fallback.get(key, key)))
+
+    def display(self, source: str) -> str:
+        """Translate at the view boundary only. Unknown text is visibly unlocalized."""
+        if self.locale != "en" or not source:
+            return source
+        translated = self.display_en.get(source)
+        if translated is not None:
+            return translated
+        if not any("\u3040" <= c <= "\u30ff" or "\u3400" <= c <= "\u9fff" for c in source):
+            return source
+        if source != source.strip():
+            return (
+                source[: len(source) - len(source.lstrip())]
+                + self.display(source.strip())
+                + source[len(source.rstrip()) :]
+            )
+        if source.startswith("済 "):
+            return "[x] " + self.display(source[2:])
+        if source.endswith(" →"):
+            return self.display(source[:-2]) + " >"
+        generated = translate_generated(source, self.display)
+        if generated is not None:
+            return generated
+        # Speaker-prefixed authored strings: keep canonical speaker for model logic.
+        for separator in (": ", "："):
+            if separator in source:
+                speaker, body = source.split(separator, 1)
+                if speaker in self.display_en or body in self.display_en:
+                    return f"{self.display(speaker)}: {self.display(body)}"
+        if len(self.missing_display) < 2048 and any(
+            "\u3040" <= c <= "\u30ff" or "\u3400" <= c <= "\u9fff" for c in source
+        ):
+            self.missing_display.add(source)
+        return source
 
     def token(self, token: str) -> str:
         key = self.display_token_mapping.get(token, token)
@@ -112,9 +154,11 @@ class UITextRenderer:
         return text + suffix if text else suffix
 
 
-def load_ui_text_renderer(pyxel: Any, runtime: RuntimeConfig) -> UITextRenderer:
+def load_ui_text_renderer(
+    pyxel: Any, runtime: RuntimeConfig, locale: str | None = None
+) -> UITextRenderer:
     ui_config = runtime.raw.get("ui", {})
-    locale = str(ui_config.get("locale", "en"))
+    locale = locale or str(ui_config.get("locale", "en"))
     text_resources = TextResources.load(locale)
     font_config = ui_config.get("font", {})
     profile_name = runtime.profile.name
@@ -131,6 +175,8 @@ def load_ui_text_renderer(pyxel: Any, runtime: RuntimeConfig) -> UITextRenderer:
         "japanese": int(font_config.get("japanese_px", {}).get(profile_name, 14)),
         "japanese_button": int(font_config.get("japanese_button_px", {}).get(profile_name, 13)),
         "office_japanese": int(font_config.get("office_japanese_px", {}).get(profile_name, 12)),
+        "office_english_small": 10,
+        "office_english_tiny": 9,
         "office_japanese_button": int(
             font_config.get("office_japanese_button_px", {}).get(profile_name, 12)
         ),

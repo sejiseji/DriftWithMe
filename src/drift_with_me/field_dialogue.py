@@ -222,13 +222,57 @@ class FieldDialogueMixin:
 
     def draw_field_dialogue_text(self, rect, conversation, color):
         playback = self.sync_field_dialogue_playback(conversation)
-        text = conversation.lines[conversation.index][1]
+        source = conversation.lines[conversation.index][1]
+        text = self.display_text(source)
         style = self.office_text_style(rect)
         # Wrap the complete line first, so punctuation never moves an already visible glyph.
         wrapped = self.wrap_office_dialogue_text(text, max(1, int(rect.width)), style)
         remaining = int(playback.revealed_chars)
+        if text != source:
+            remaining = (
+                len(text)
+                if remaining >= len(source)
+                else int(len(text) * remaining / max(1, len(source)))
+            )
         visible = []
         for line in wrapped:
             visible.append(line[:remaining])
             remaining = max(0, remaining - len(line))
-        self.draw_office_wrapped_lines(rect, tuple(visible), color)
+        if text == source:
+            self.draw_office_wrapped_lines(rect, tuple(visible), color)
+            return
+        # Narrow portrait panels can require smaller Latin glyphs. Reuse the
+        # existing bundled font (no new asset) instead of clipping a sentence.
+        _, line_height = self.ui_renderer.visual_vertical_metrics(style)
+        if len(wrapped) * line_height > rect.height:
+            for alternative in ("office_english_small", "office_english_tiny"):
+                candidate = self.wrap_office_dialogue_text(
+                    text, max(1, int(rect.width)), alternative
+                )
+                _, height = self.ui_renderer.visual_vertical_metrics(alternative)
+                if len(candidate) * height <= rect.height:
+                    style, wrapped, line_height = alternative, candidate, height
+                    break
+        if len(wrapped) * line_height > rect.height:
+            # This is a measurable layout issue rather than a silent missing translation.
+            issues = getattr(self, "localized_field_overflow", set())
+            issues.add((source, text, len(wrapped), line_height, int(rect.height)))
+            self.localized_field_overflow = issues
+        from drift_with_me.input import Rect
+
+        remaining = (
+            len(text)
+            if int(playback.revealed_chars) >= len(source)
+            else int(len(text) * int(playback.revealed_chars) / max(1, len(source)))
+        )
+        for index, line in enumerate(wrapped):
+            shown = line[:remaining]
+            remaining = max(0, remaining - len(line))
+            if shown:
+                self.draw_office_text_in_rect(
+                    Rect(rect.x, rect.y + index * line_height, rect.width, line_height),
+                    shown,
+                    color,
+                    preferred_styles=(style,),
+                    translate=False,
+                )

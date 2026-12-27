@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from drift_with_me.grass_wind import SHADES
@@ -89,6 +90,44 @@ def projected_runs(camera: AffineCameraState) -> tuple[tuple[tuple[int, int, int
     return tuple(tuple(group) for group in spans)
 
 
+@lru_cache(maxsize=1)
+def _reference_runs():
+    """Immutable, build-time generated exact silhouette; invalid cache uses original math."""
+    from drift_with_me.config import load_data_json
+
+    try:
+        data = load_data_json("cloud_shadow_reference.json")
+        if data["schema"] != 1 or data["levels"] != LEVELS:
+            return None
+        if tuple(tuple(lobe) for lobe in data["lobes"]) != LOBES:
+            return None
+        groups = tuple(tuple(tuple(span) for span in group) for group in data["runs"])
+        if len(groups) != LEVELS or any(
+            len(span) != 3 or not all(type(v) is int for v in span) or span[2] <= 0
+            for group in groups
+            for span in group
+        ):
+            return None
+        return tuple(data["matrix"]), groups
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def cached_projected_runs(camera: AffineCameraState):
+    data = _reference_runs()
+    profile = camera.profile
+    signature = (
+        profile.basis_x.x,
+        profile.basis_x.y,
+        profile.basis_z.x,
+        profile.basis_z.y,
+        camera.effective_scale,
+    )
+    if data is not None and signature == data[0]:
+        return data[1]
+    return projected_runs(camera)
+
+
 def ground_row_bounds(camera: AffineCameraState, bounds) -> tuple[tuple[int, int], ...]:
     # Inverse affine clipping avoids discarding an entire polygon when a remote
     # corner is behind the near plane. Only actual ground pixels are shaded.
@@ -148,6 +187,11 @@ class CloudShadowLayer:
         strength = max(0.0, min(0.25, float(config.get("strength", 0.18))))
         if not strength:
             return
+        # A clear sky has no visible shadow. Do not build a mask before its first pass.
+        seconds = model.world_tick / float(model.config["simulation"]["fixed_hz"])
+        center = cloud_center(seconds, config, model.world.visual_ground_rect)
+        if center is None:
+            return
         mask_key = camera.profile
         if mask_key != self._mask_key:
             # One reference-scale mask, also while a focus/zoom interpolates.
@@ -155,14 +199,10 @@ class CloudShadowLayer:
             reference = replace(
                 camera, zoom=1.0 / camera.profile.viewport_scale(camera.viewport_width)
             )
-            self._runs = projected_runs(reference)
+            self._runs = cached_projected_runs(reference)
             self._mask_key = mask_key
             self.mask_builds += 1
         # World ticks stop during pause/dialogue/combat. No draw-driven clock.
-        seconds = model.world_tick / float(model.config["simulation"]["fixed_hz"])
-        center = cloud_center(seconds, config, model.world.visual_ground_rect)
-        if center is None:
-            return
         point = camera.project(Vec3(center[0], 0.0, center[1]))
         if point is None:
             return

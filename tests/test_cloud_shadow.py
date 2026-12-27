@@ -163,3 +163,14 @@ def test_pause_and_reentry_keep_the_same_shadow_without_draw_driven_time():
         InputIntent(), CameraState.from_config(model.config, camera.target, 512, 236), 1 / 60
     )
     assert model.world_tick == tick + 1
+
+
+def test_prebaked_reference_mask_is_exact_and_clear_sky_never_builds():
+    from drift_with_me.cloud_shadow import cached_projected_runs, projected_runs
+
+    model, camera, pyxel, calls, _ = setup()
+    assert cached_projected_runs(camera) == projected_runs(camera)
+    layer = CloudShadowLayer()
+    model.world_tick = 0
+    layer.draw(pyxel, model, camera)
+    assert layer.mask_builds == 0 and not calls
