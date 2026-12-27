@@ -1,0 +1,15 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: /tmp/drift-rust-trial
+configfile: pyproject.toml
+collected 65 items
+
+tests/test_culling.py ...                                                [  4%]
+tests/test_affine_projection.py .....................................    [ 61%]
+tests/test_affine_ground_decals.py ....                                  [ 67%]
+tests/test_world_rebuild_settings.py .........                           [ 81%]
+tests/test_pause_render_debug.py ......                                  [ 90%]
+tests/test_july_affine_focus.py ......                                   [100%]
+
+============================== 65 passed in 2.63s ==============================
+Rust vs original query calls: 4

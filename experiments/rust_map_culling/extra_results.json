@@ -1,0 +1,44 @@
+[
+  {
+    "map": "june-week3",
+    "objects": 146,
+    "chunks": 144,
+    "comparisons": 432
+  },
+  {
+    "map": "june-week4",
+    "objects": 151,
+    "chunks": 144,
+    "comparisons": 432
+  },
+  {
+    "map": "july-week1",
+    "objects": 172,
+    "chunks": 144,
+    "comparisons": 432
+  },
+  {
+    "map": "july-week2",
+    "objects": 149,
+    "chunks": 144,
+    "comparisons": 432
+  },
+  {
+    "map": "july-week3",
+    "objects": 148,
+    "chunks": 144,
+    "comparisons": 432
+  },
+  {
+    "map": "july-week4",
+    "objects": 146,
+    "chunks": 144,
+    "comparisons": 432
+  },
+  {
+    "map": "dense-chunks",
+    "objects": 145,
+    "chunks": 576,
+    "comparisons": 432
+  }
+]

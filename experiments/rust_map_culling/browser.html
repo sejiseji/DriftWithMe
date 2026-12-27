@@ -1,0 +1,25 @@
+<!doctype html><html><body><pre id="status">loading</pre><canvas id="canvas"></canvas>
+<script src="bridge.js"></script><script src="pyodide/pyodide.js"></script>
+<script>
+(async()=>{
+try {
+  await MapCullKernel.init('map_cull.wasm');
+  let fixture=await (await fetch('browser_fixtures.json')).json();
+  let k=new MapCullKernel(fixture.boxes.flat()), n=fixture.camera_params.length;
+  for(let i=0;i<n;i++){
+    let actual=k.flags(fixture.camera_params[i]);
+    if(actual.some((v,j)=>v!==fixture.expected_flags[i][j])) throw Error('fixture mismatch '+i);
+  }
+  k.close();
+  document.getElementById('status').textContent='WASM fixture parity '+n+'; loading Python';
+  const py=await loadPyodide({indexURL:'pyodide/'});
+  window.py=py;
+  py.FS.writeFile('game_source.zip',new Uint8Array(await (await fetch('game_source.zip')).arrayBuffer()));
+  py.runPython("import zipfile,sys;zipfile.ZipFile('game_source.zip').extractall('game');sys.path.insert(0,'game')");
+  document.getElementById('status').textContent='Running Python bridge';
+  const r=await py.runPythonAsync("import browser_bench,json;json.dumps(browser_bench.run_browser())");
+  window.result=JSON.parse(r);window.result.wasm_fixture_cases=n;
+  document.getElementById('status').textContent=JSON.stringify(window.result,null,2);
+} catch(e) {window.failure=String(e.stack||e);document.getElementById('status').textContent=window.failure;}
+})();
+</script></body></html>

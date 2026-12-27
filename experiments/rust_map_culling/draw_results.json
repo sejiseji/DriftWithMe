@@ -1,0 +1,51 @@
+{
+  "render_size": [
+    512,
+    236
+  ],
+  "results": {
+    "affine": {
+      "timings": {
+        "original": {
+          "median_ms": 11.33349,
+          "p95_ms": 16.62701,
+          "n": 90
+        },
+        "python_batch": {
+          "median_ms": 7.97148,
+          "p95_ms": 15.178,
+          "n": 90
+        },
+        "rust": {
+          "median_ms": 7.34147,
+          "p95_ms": 13.69132,
+          "n": 90
+        }
+      },
+      "identical_frames": 100,
+      "unique_frames": 100
+    },
+    "perspective": {
+      "timings": {
+        "original": {
+          "median_ms": 14.69499,
+          "p95_ms": 41.07182,
+          "n": 90
+        },
+        "python_batch": {
+          "median_ms": 8.14937,
+          "p95_ms": 35.10972,
+          "n": 90
+        },
+        "rust": {
+          "median_ms": 7.31937,
+          "p95_ms": 34.98766,
+          "n": 90
+        }
+      },
+      "identical_frames": 100,
+      "unique_frames": 52
+    }
+  },
+  "scope": "headless real Pyxel framebuffer, draw_scene only; no display, audio or frame pacing"
+}

@@ -1,0 +1,20 @@
+<!doctype html><html><body><pre id="status">loading</pre><canvas id="canvas"></canvas>
+<script src="bridge.js"></script><script src="pyodide/pyodide.js"></script>
+<script>
+(async()=>{
+try{
+ await MapCullKernel.init('map_cull.wasm');
+ const py=await loadPyodide({indexURL:'pyodide/'});
+ py._api._skip_unwind_fatal_error=true;
+ py.canvas.setCanvas2D(document.getElementById('canvas'));
+ await py.loadPackage(location.origin+'/pyxel-2.9.9-cp311-abi3-emscripten_5_0_3_wasm32.whl');
+ py.FS.writeFile('game_source.zip',new Uint8Array(await (await fetch('game_source.zip')).arrayBuffer()));
+ py.FS.writeFile('browser_draw.py',await (await fetch('browser_draw.py')).text());
+ py.runPython("import zipfile,sys;zipfile.ZipFile('game_source.zip').extractall('game');sys.path.insert(0,'game')");
+ document.getElementById('status').textContent='Drawing in Pyxel WASM';
+ const r=await py.runPythonAsync("import browser_draw,json;json.dumps(browser_draw.run())");
+ window.result=JSON.parse(r);
+ document.getElementById('status').textContent=JSON.stringify(window.result,null,2);
+}catch(e){window.failure=String(e.stack||e);document.getElementById('status').textContent=window.failure}
+})();
+</script></body></html>
